@@ -31,6 +31,7 @@ def _hparams(algorithm, dataset, random_seed):
     _hparam('resnet18', False, lambda r: False)
     _hparam('resnet50_augmix', True, lambda r: True)
     _hparam('dinov2', False, lambda r: False)
+    _hparam('clip', False, lambda r: False)
     _hparam('vit', False, lambda r: False)
     _hparam('vit_attn_tune', False, lambda r: False)
     _hparam('freeze_bn', False, lambda r: False)

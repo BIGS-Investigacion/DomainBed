@@ -104,6 +104,46 @@ class DinoV2(torch.nn.Module):
             ], dim=1)
         return self.dropout(linear_input)
 
+class CLIP(torch.nn.Module):
+
+    def __init__(self, input_shape, hparams):
+        super(CLIP, self).__init__()
+
+        self.network = timm.create_model('vit_base_patch16_clip_224.laion2b', pretrained=True, pretrained_strict=False)
+        self.n_outputs = self.network.num_features
+        self.network.head = Identity()
+
+        # adapt number of channels
+        nc = input_shape[0]
+        if nc != 3:
+            tmp = self.network.conv1.weight.data.clone()
+
+            self.network.conv1 = nn.Conv2d(
+                nc, 64, kernel_size=(7, 7), stride=(2, 2), padding=(3, 3), bias=False
+            )
+
+            for i in range(nc):
+                self.network.conv1.weight.data[:, i, :, :] = tmp[:, i % 3, :, :]
+
+        self.hparams = hparams
+        self.dropout = nn.Dropout(hparams["resnet_dropout"])
+        self.freeze_bn()
+
+    def forward(self, x):
+        """Encode x into a feature vector of size n_outputs."""
+        return self.dropout(self.network(x))
+
+    def train(self, mode=True):
+        """
+        Override the default train() to freeze the BN parameters
+        """
+        super().train(mode)
+        self.freeze_bn()
+
+    def freeze_bn(self):
+        for m in self.network.modules():
+            if isinstance(m, nn.BatchNorm2d):
+                m.eval()
 
 class ResNet(torch.nn.Module):
     """ResNet with the softmax chopped off and the batchnorm frozen"""
@@ -240,6 +280,8 @@ def Featurizer(input_shape, hparams):
         if hparams["vit"]:
             if hparams["dinov2"]:
                 return DinoV2(input_shape, hparams)
+            elif hparams["clip"]:
+                return CLIP(input_shape, hparams)
             else:
                 raise NotImplementedError
         return ResNet(input_shape, hparams)
