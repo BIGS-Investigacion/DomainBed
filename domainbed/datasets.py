@@ -38,6 +38,8 @@ DATASETS = [
     "SpawriousM2M_easy",
     "SpawriousM2M_medium",
     "SpawriousM2M_hard",
+    # External datasets
+    "CervixCyto"
 ]
 
 def get_dataset_class(dataset_name):
@@ -266,6 +268,11 @@ class SVIRO(MultipleEnvironmentImageFolder):
         self.dir = os.path.join(root, "sviro/")
         super().__init__(self.dir, test_envs, hparams['data_augmentation'], hparams)
 
+class CervixCyto(MultipleEnvironmentImageFolder):
+    ENVIRONMENTS = ["bhs", "cyto93", "lbc", "repomed"]
+    def __init__(self, root, test_envs, hparams):
+        self.dir = os.path.join(root, "CervixCyto/")
+        super().__init__(self.dir, test_envs, hparams['data_augmentation'], hparams)
 
 class WILDSEnvironment:
     def __init__(
