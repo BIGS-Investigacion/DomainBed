@@ -159,6 +159,9 @@ class ResNet(torch.nn.Module):
         if hparams['resnet50_augmix']:
             self.network = timm.create_model('resnet50.ram_in1k', pretrained=True)
             self.n_outputs = 2048
+        
+        if hparams["checkpoint_path"]:
+            self.network.load_state_dict(torch.load(hparams["checkpoint_path"]))
 
         # self.network = remove_batch_norm_from_resnet(self.network)
 
@@ -267,9 +270,100 @@ class ContextNet(nn.Module):
     def forward(self, x):
         return self.context_net(x)
 
+class RetCCL(torch.nn.Module):
+    """ResNet with the softmax chopped off and the batchnorm frozen"""
+    def __init__(self, hparams):
+        from domainbed.patho_networks import retccl_rn50
+        super(RetCCL, self).__init__()
+
+        print('Model:')
+        print("\tRestNet50 pretrained on RetCCL")
+
+        self.network = retccl_rn50(num_classes=128,mlp=False, two_branch=False, normlinear=True)
+        self.n_outputs = self.network.fc.in_features
+        
+        # save memory
+        del self.network.fc
+        self.network.fc = Identity()
+
+        if hparams["checkpoint_path"]:
+            self.network.load_state_dict(torch.load(hparams["checkpoint_path"]), strict=True)
+        else:
+            raise NotImplementedError
+
+        # self.network = remove_batch_norm_from_resnet(self.network)
+
+        if hparams["freeze_bn"]:
+            self.freeze_bn()
+        self.hparams = hparams
+        self.dropout = nn.Dropout(hparams['resnet_dropout'])
+        self.activation = nn.Identity() # for URM; does not affect other algorithms
+
+    def forward(self, x):
+        """Encode x into a feature vector of size n_outputs."""
+        return self.activation(self.dropout(self.network(x)))
+
+    def train(self, mode=True):
+        """
+        Override the default train() to freeze the BN parameters
+        """
+        super().train(mode)
+        if self.hparams["freeze_bn"]:
+            self.freeze_bn()
+
+    def freeze_bn(self):
+        for m in self.network.modules():
+            if isinstance(m, nn.BatchNorm2d):
+                m.eval()
+
+class BiomedCLIP(nn.Module):
+
+    def __init__(self, hparams):
+        from open_clip import create_model_from_pretrained, get_tokenizer
+        super(BiomedCLIP, self).__init__()
+
+        print('Model:')
+        print("\tBiomedCLIP")
+
+        self.network, _ = create_model_from_pretrained('hf-hub:microsoft/BiomedCLIP-PubMedBERT_256-vit_base_patch16_224')
+        self.n_outputs = self.network._modules['visual'].head.proj.out_features
+
+        if "checkpoint_path" in hparams.keys():
+            self.network.load_state_dict(torch.load(hparams["checkpoint_path"]), strict=True)
+
+        # self.network = remove_batch_norm_from_resnet(self.network)
+
+        if hparams["freeze_bn"]:
+            self.freeze_bn()
+        self.hparams = hparams
+        self.dropout = nn.Dropout(hparams['resnet_dropout'])
+
+    def forward(self, x):
+        """Encode x into a feature vector of size n_outputs."""
+        return self.dropout(self.network(x)[0])
+
+    def train(self, mode=True):
+        """
+        Override the default train() to freeze the BN parameters
+        """
+        super().train(mode)
+        if self.hparams["freeze_bn"]:
+            self.freeze_bn()
+
+    def freeze_bn(self):
+        for m in self.network.modules():
+            if isinstance(m, nn.BatchNorm2d):
+                m.eval()
+
+
 
 def Featurizer(input_shape, hparams):
     """Auto-select an appropriate featurizer for the given input shape."""
+    if hparams["custom_net"]:
+        if hparams["custom_net"] in globals():
+            return globals()[hparams["custom_net"]](hparams)
+        else:
+            raise NotImplementedError
     if len(input_shape) == 1:
         return MLP(input_shape[0], hparams["mlp_width"], hparams)
     elif input_shape[1:3] == (28, 28):
