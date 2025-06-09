@@ -125,7 +125,13 @@ if __name__ == "__main__":
     for env_i, env in enumerate(dataset):
         uda = []
 
-        out, in_ = misc.split_dataset(env,
+        if env_i in args.test_envs:
+            _, in_ = misc.split_dataset(env,
+                0,
+                misc.seed_hash(args.trial_seed, env_i))
+            out= in_
+        else:
+            out, in_ = misc.split_dataset(env,
             int(len(env)*args.holdout_fraction),
             misc.seed_hash(args.trial_seed, env_i))
 
@@ -253,6 +259,7 @@ if __name__ == "__main__":
                 train_out_acc = np.mean(list(train_out.values()))
 
             results['mem_gb'] = torch.cuda.max_memory_allocated() / (1024.*1024.*1024.)
+            results['train_out'] = train_out_acc
 
             results_keys = sorted(results.keys())
             if results_keys != last_results_keys:
