@@ -48,6 +48,8 @@ if __name__ == "__main__":
         help="For domain adaptation, % of test to use unlabeled for training.")
     parser.add_argument('--skip_model_save', action='store_true')
     parser.add_argument('--save_model_every_checkpoint', action='store_true')
+    parser.add_argument('--es_val', type=int, default=-1)
+    parser.add_argument('--checkpoint_path', type=str)
     args = parser.parse_args()
 
     # If we ever want to implement checkpointing, just persist these values
@@ -79,6 +81,10 @@ if __name__ == "__main__":
             misc.seed_hash(args.hparams_seed, args.trial_seed))
     if args.hparams:
         hparams.update(json.loads(args.hparams))
+
+    # load pre-trained weights from checkpoint path if provided
+    if args.checkpoint_path is not None:
+        hparams.update({"checkpoint_path":args.checkpoint_path})
 
     print('HParams:')
     for k, v in sorted(hparams.items()):
@@ -139,6 +145,13 @@ if __name__ == "__main__":
         out_splits.append((out, out_weights))
         if len(uda):
             uda_splits.append((uda, uda_weights))
+    
+    print('Test_envs:')
+    for i, (env, env_weights) in enumerate(in_splits):
+        if i in args.test_envs:
+            env_root = env.underlying_dataset.underlying_dataset.root
+            env_name = env_root.split('/')[-1]
+            print(f"\t{env_name} at {env_root}")
 
     if args.task == "domain_adaptation" and len(uda_splits) == 0:
         raise ValueError("Not enough unlabeled samples for domain adaptation.")
@@ -203,6 +216,8 @@ if __name__ == "__main__":
 
 
     last_results_keys = None
+    best_acc = 0
+    es_count = 0
     for step in range(start_step, n_steps):
         step_start_time = time.time()
         minibatches_device = [(x.to(device), y.to(device))
@@ -228,9 +243,14 @@ if __name__ == "__main__":
                 results[key] = np.mean(val)
 
             evals = zip(eval_loader_names, eval_loaders, eval_weights)
+            train_out = collections.defaultdict(list)
             for name, loader, weights in evals:
                 acc = misc.accuracy(algorithm, loader, weights, device)
                 results[name+'_acc'] = acc
+
+                check_test = any([True for i in args.test_envs if str(i) in name])
+                train_out.update({name+'_acc':acc}) if ('out' in name and not check_test) else None
+                train_out_acc = np.mean(list(train_out.values()))
 
             results['mem_gb'] = torch.cuda.max_memory_allocated() / (1024.*1024.*1024.)
 
@@ -257,7 +277,21 @@ if __name__ == "__main__":
             if args.save_model_every_checkpoint:
                 save_checkpoint(f'model_step{step}.pkl')
 
-    save_checkpoint('model.pkl')
+            # early stopping
+            if es_count > 0:
+                if train_out_acc > best_acc:
+                    best_acc = train_out_acc
+                    es_count = 0
+                    save_checkpoint('model.pkl') if not args.save_model_every_checkpoint else None
+                else:
+                    es_count += 1
+
+                if es_count >= args.es_val:
+                    print('reached max number of iterations without improvement -> early stop !')
+                    break
+
+    if es_count <= 0:
+        save_checkpoint('model.pkl')
 
     with open(os.path.join(args.output_dir, 'done'), 'w') as f:
         f.write('done')
