@@ -149,18 +149,22 @@ class ResNet(torch.nn.Module):
     """ResNet with the softmax chopped off and the batchnorm frozen"""
     def __init__(self, input_shape, hparams):
         super(ResNet, self).__init__()
+        print('Model:')
         if hparams['resnet18']:
             self.network = torchvision.models.resnet18(pretrained=True)
             self.n_outputs = 512
+            print("\ResNet18 pretrained on ImageNet")
         else:
             self.network = torchvision.models.resnet50(pretrained=True)
             self.n_outputs = 2048
+            print("\ResNet50 pretrained on ImageNet")
 
         if hparams['resnet50_augmix']:
             self.network = timm.create_model('resnet50.ram_in1k', pretrained=True)
             self.n_outputs = 2048
+            print("\ResNet50 pretrained on ImageNet with AugMix")
         
-        if hparams["checkpoint_path"]:
+        if "checkpoint_path" in hparams.keys():
             self.network.load_state_dict(torch.load(hparams["checkpoint_path"]))
 
         # self.network = remove_batch_norm_from_resnet(self.network)
@@ -286,7 +290,7 @@ class RetCCL(torch.nn.Module):
         del self.network.fc
         self.network.fc = Identity()
 
-        if hparams["checkpoint_path"]:
+        if "checkpoint_path" in hparams.keys():
             self.network.load_state_dict(torch.load(hparams["checkpoint_path"]), strict=True)
         else:
             raise NotImplementedError
