@@ -285,7 +285,7 @@ if __name__ == "__main__":
                 save_checkpoint(f'model_step{step}.pkl')
 
             # early stopping
-            if es_count > 0:
+            if args.es_val > 0:
                 if train_out_acc > best_acc:
                     best_acc = train_out_acc
                     es_count = 0
@@ -297,7 +297,7 @@ if __name__ == "__main__":
                     print('reached max number of iterations without improvement -> early stop !')
                     break
 
-    if es_count <= 0:
+    if args.es_val <= 0:
         save_checkpoint('model.pkl')
 
     with open(os.path.join(args.output_dir, 'done'), 'w') as f:
