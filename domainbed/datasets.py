@@ -41,7 +41,8 @@ DATASETS = [
     "SpawriousM2M_medium",
     "SpawriousM2M_hard",
     # External datasets
-    "CervixCyto"
+    "CervixCyto",
+    "ColoHisto"
 ]
 
 def get_dataset_class(dataset_name):
@@ -259,6 +260,13 @@ class CervixCyto(MultipleEnvironmentImageFolder):
     ENVIRONMENTS = ["bhs", "cyto93", "lbc", "repomed"]
     def __init__(self, root, test_envs, hparams):
         self.dir = os.path.join(root, "CervixCyto/")
+        model = hparams['custom_net'] if hparams['custom_net'] else "Resnet"
+        super().__init__(self.dir, test_envs, hparams['data_augmentation'], hparams, model)
+
+class ColoHisto(MultipleEnvironmentImageFolder):
+    ENVIRONMENTS = ["Chaoyang", "CRC-VAL-HE-7K", "Kather", "LC25000"]
+    def __init__(self, root, test_envs, hparams):
+        self.dir = os.path.join(root, "ColoHisto/")
         model = hparams['custom_net'] if hparams['custom_net'] else "Resnet"
         super().__init__(self.dir, test_envs, hparams['data_augmentation'], hparams, model)
 
