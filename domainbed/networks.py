@@ -321,7 +321,6 @@ class RetCCL(torch.nn.Module):
                 m.eval()
 
 class BiomedCLIP(nn.Module):
-
     def __init__(self, hparams):
         from open_clip import create_model_from_pretrained, get_tokenizer
         super(BiomedCLIP, self).__init__()
@@ -335,10 +334,9 @@ class BiomedCLIP(nn.Module):
         if "checkpoint_path" in hparams.keys():
             self.network.load_state_dict(torch.load(hparams["checkpoint_path"]), strict=True)
 
-        # self.network = remove_batch_norm_from_resnet(self.network)
-
         if hparams["freeze_bn"]:
             self.freeze_bn()
+        
         self.hparams = hparams
         self.dropout = nn.Dropout(hparams['resnet_dropout'])
 
@@ -359,7 +357,41 @@ class BiomedCLIP(nn.Module):
             if isinstance(m, nn.BatchNorm2d):
                 m.eval()
 
+class Uni(nn.Module):
+    def __init__(self, hparams):
+        super(Uni, self).__init__()
 
+        print('Model:')
+        print("\tUni (ViT-L16)")
+
+        self.network = timm.create_model("vit_large_patch16_224", img_size=224, patch_size=16, init_values=1e-5, num_classes=0, dynamic_img_size=True)
+        self.n_outputs = self.network.norm.normalized_shape[0]
+
+        if "checkpoint_path" in hparams.keys():
+            self.network.load_state_dict(torch.load(hparams["checkpoint_path"], map_location="cpu"), strict=True)
+
+        if hparams["freeze_bn"]:
+            self.freeze_bn()
+        
+        self.hparams = hparams
+        self.dropout = nn.Dropout(hparams['resnet_dropout'])
+
+    def forward(self, x):
+        """Encode x into a feature vector of size n_outputs."""
+        return self.dropout(self.network(x))
+
+    def train(self, mode=True):
+        """
+        Override the default train() to freeze the BN parameters
+        """
+        super().train(mode)
+        if self.hparams["freeze_bn"]:
+            self.freeze_bn()
+
+    def freeze_bn(self):
+        for m in self.network.modules():
+            if isinstance(m, nn.BatchNorm2d):
+                m.eval()
 
 def Featurizer(input_shape, hparams):
     """Auto-select an appropriate featurizer for the given input shape."""
