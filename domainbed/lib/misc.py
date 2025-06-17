@@ -219,7 +219,8 @@ def accuracy(network, loader, weights, device):
         for x, y in loader:
             x = x.to(device)
             y = y.to(device)
-            p = network.predict(x)
+            with torch.autocast(device_type="cuda", dtype=torch.bfloat16):
+                p = network.predict(x)
             if weights is None:
                 batch_weights = torch.ones(len(x))
             else:
