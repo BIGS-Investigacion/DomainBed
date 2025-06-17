@@ -60,3 +60,22 @@ aug_biomed = T.Compose(
         T.Normalize(mean=CONCH_MEAN, std=CONCH_STD),
     ]
 )
+
+basic_retccl = T.Compose(
+    [
+        T.Resize((256,256)),
+        T.ToTensor(),
+        T.Normalize(mean = UNI_MEAN, std = UNI_STD)
+    ]
+)
+
+aug_retccl = T.Compose(
+    [
+        T.RandomResizedCrop(256, scale=(0.7, 1.0)),
+        T.RandomHorizontalFlip(),
+        T.ColorJitter(0.3, 0.3, 0.3, 0.3),
+        T.RandomGrayscale(p=0.1),
+        T.ToTensor(),
+        T.Normalize(mean = UNI_MEAN, std = UNI_STD),
+    ]
+)

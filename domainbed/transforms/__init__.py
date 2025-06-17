@@ -9,6 +9,8 @@ def set_transforms(data_type, model):
             transforms = DBT.aug_uni
         elif "Biomed" in model:
             transforms = DBT.aug_biomed
+        elif "RetCCL" in model:
+            transforms = DBT.aug_retccl
         else:
             raise NotImplementedError
     
@@ -19,6 +21,8 @@ def set_transforms(data_type, model):
             transforms = DBT.basic_uni
         elif "Biomed" in model:
             transforms = DBT.basic_biomed
+        elif "RetCCL" in model:
+            transforms = DBT.basic_retccl
         else:
             raise NotImplementedError
 
