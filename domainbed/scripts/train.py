@@ -51,6 +51,7 @@ if __name__ == "__main__":
     parser.add_argument('--es_val', type=int, default=-1)
     parser.add_argument('--checkpoint_path', type=str)
     parser.add_argument('--model', type=str)
+    parser.add_argument('--full_test_data', action='store_true')
     args = parser.parse_args()
 
     # If we ever want to implement checkpointing, just persist these values
@@ -131,11 +132,11 @@ if __name__ == "__main__":
     for env_i, env in enumerate(dataset):
         uda = []
 
-        if env_i in args.test_envs:
+        if env_i in args.test_envs and args.full_test_data:
             _, in_ = misc.split_dataset(env,
                 0,
                 misc.seed_hash(args.trial_seed, env_i))
-            out= in_
+            out = in_
         else:
             out, in_ = misc.split_dataset(env,
             int(len(env)*args.holdout_fraction),
