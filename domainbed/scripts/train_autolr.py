@@ -49,6 +49,8 @@ if __name__ == "__main__":
     parser.add_argument('--skip_model_save', action='store_true')
     parser.add_argument('--save_model_every_checkpoint', action='store_true')
     parser.add_argument('--auto_lr', action='store_true')
+    parser.add_argument('--checkpoint_path', type=str)
+    parser.add_argument('--model', type=str)
     args = parser.parse_args()
 
     # If we ever want to implement checkpointing, just persist these values
@@ -79,8 +81,17 @@ if __name__ == "__main__":
         hparams = hparams_registry.random_hparams(args.algorithm, args.dataset,
             misc.seed_hash(args.hparams_seed, args.trial_seed))
     if args.hparams:
-        hparams.update(json.loads(args.hparams))
+        if os.path.exists(args.hparams):
+            with open(args.hparams, 'r') as file:
+                hparams.update(json.load(file))
 
+    # Load custom model
+    if args.model is not None:
+        hparams.update({"custom_net":args.model})
+    # load pre-trained weights from checkpoint path if provided
+    if args.checkpoint_path is not None:
+        hparams.update({"checkpoint_path":args.checkpoint_path})
+    
     print('HParams:')
     for k, v in sorted(hparams.items()):
         print('\t{}: {}'.format(k, v))
@@ -143,6 +154,13 @@ if __name__ == "__main__":
         if len(uda):
             uda_splits.append((uda, uda_weights))
 
+    print('Test_envs:')
+    for i, (env, env_weights) in enumerate(in_splits):
+        if i in args.test_envs:
+            env_root = env.underlying_dataset.underlying_dataset.root
+            env_name = env_root.split('/')[-1]
+            print(f"\t{env_name} at {env_root}")
+
     if args.task == "domain_adaptation" and len(uda_splits) == 0:
         raise ValueError("Not enough unlabeled samples for domain adaptation.")
 
@@ -189,6 +207,11 @@ if __name__ == "__main__":
         algorithm.load_state_dict(algorithm_dict)
 
     algorithm.to(device)
+
+    total = sum(p.numel() for p in algorithm.network.parameters())
+    trainable = sum(p.numel() for p in algorithm.network.parameters() if p.requires_grad)
+    print(f"# of params = {total}")
+    print(f"# of trainable params = {trainable}")
 
     train_minibatches_iterator = zip(*train_loaders)
     uda_minibatches_iterator = zip(*uda_loaders)

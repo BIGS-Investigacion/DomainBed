@@ -50,6 +50,7 @@ if __name__ == "__main__":
     parser.add_argument('--save_model_every_checkpoint', action='store_true')
     parser.add_argument('--es_val', type=int, default=-1)
     parser.add_argument('--checkpoint_path', type=str)
+    parser.add_argument('--model', type=str)
     args = parser.parse_args()
 
     # If we ever want to implement checkpointing, just persist these values
@@ -80,8 +81,13 @@ if __name__ == "__main__":
         hparams = hparams_registry.random_hparams(args.algorithm, args.dataset,
             misc.seed_hash(args.hparams_seed, args.trial_seed))
     if args.hparams:
-        hparams.update(json.loads(args.hparams))
+        if os.path.exists(args.hparams):
+            with open(args.hparams, 'r') as file:
+                hparams.update(json.loads(file))
 
+    # Load custom model
+    if args.model is not None:
+        hparams.update({"custom_net":args.model})
     # load pre-trained weights from checkpoint path if provided
     if args.checkpoint_path is not None:
         hparams.update({"checkpoint_path":args.checkpoint_path})
@@ -198,6 +204,11 @@ if __name__ == "__main__":
 
     algorithm.to(device)
 
+    total = sum(p.numel() for p in algorithm.network.parameters())
+    trainable = sum(p.numel() for p in algorithm.network.parameters() if p.requires_grad)
+    print(f"# of params = {total}")
+    print(f"# of trainable params = {trainable}")
+
     train_minibatches_iterator = zip(*train_loaders)
     uda_minibatches_iterator = zip(*uda_loaders)
     checkpoint_vals = collections.defaultdict(lambda: [])
@@ -286,7 +297,7 @@ if __name__ == "__main__":
 
             # early stopping
             if args.es_val > 0:
-                if train_out_acc > best_acc:
+                if train_out_acc > (best_acc + 1e-3):
                     best_acc = train_out_acc
                     es_count = 0
                     save_checkpoint('model.pkl') if not args.save_model_every_checkpoint else None
