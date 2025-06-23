@@ -96,7 +96,7 @@ def all_test_env_combinations(n):
             yield [i, j]
 
 def make_args_list(n_trials, dataset_names, algorithms, n_hparams_from, n_hparams, steps,
-    data_dir, task, holdout_fraction, single_test_envs, hparams):
+    data_dir, task, holdout_fraction, single_test_envs, hparams, model, checkpoint_path, es_val):
     args_list = []
     for trial_seed in range(n_trials):
         for dataset in dataset_names:
@@ -125,6 +125,9 @@ def make_args_list(n_trials, dataset_names, algorithms, n_hparams_from, n_hparam
                         if hparams is not None:
                             train_args['hparams'] = hparams
                         args_list.append(train_args)
+                        train_args["model"] = model
+                        train_args["checkpoint_path"] = checkpoint_path
+                        train_args['es_val'] = es_val
     return args_list
 
 def ask_for_confirmation():
@@ -153,6 +156,9 @@ if __name__ == "__main__":
     parser.add_argument('--holdout_fraction', type=float, default=0.2)
     parser.add_argument('--single_test_envs', action='store_true')
     parser.add_argument('--skip_confirmation', action='store_true')
+    parser.add_argument('--es_val', type=int, default=-1) # Early stopping max count
+    parser.add_argument('--model', type=str) # Custom model (default None)
+    parser.add_argument('--checkpoint_path', type=str) # Checkpoint path
     args = parser.parse_args()
 
     args_list = make_args_list(
@@ -166,7 +172,10 @@ if __name__ == "__main__":
         task=args.task,
         holdout_fraction=args.holdout_fraction,
         single_test_envs=args.single_test_envs,
-        hparams=args.hparams
+        hparams=args.hparams,
+        model=args.model,
+        checkpoint_path=args.checkpoint_path,
+        es_val = args.es_val
     )
 
     jobs = [Job(train_args, args.output_dir) for train_args in args_list]
