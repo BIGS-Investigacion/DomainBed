@@ -124,10 +124,12 @@ def make_args_list(n_trials, dataset_names, algorithms, n_hparams_from, n_hparam
                             train_args['steps'] = steps
                         if hparams is not None:
                             train_args['hparams'] = hparams
-                        args_list.append(train_args)
-                        train_args["model"] = model
-                        train_args["checkpoint_path"] = checkpoint_path
+                        if model is not None:
+                            train_args["model"] = model
+                        if checkpoint_path is not None:
+                            train_args["checkpoint_path"] = checkpoint_path
                         train_args['es_val'] = es_val
+                        args_list.append(train_args)
     return args_list
 
 def ask_for_confirmation():
