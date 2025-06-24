@@ -84,7 +84,7 @@ if __name__ == "__main__":
     if args.hparams:
         if os.path.exists(args.hparams):
             with open(args.hparams, 'r') as file:
-                hparams.update(json.loads(file))
+                hparams.update(json.load(file))
 
     # Load custom model
     if args.model is not None:
