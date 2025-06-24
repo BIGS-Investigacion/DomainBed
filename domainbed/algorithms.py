@@ -102,10 +102,12 @@ class ERM(Algorithm):
             self.featurizer.n_outputs,
             num_classes,
             self.hparams['nonlinear_classifier'])
-
+        
         self.network = nn.Sequential(self.featurizer, self.classifier)
+
+        params_to_optimize = self.classifier.parameters() if hparams['linear_probe'] else self.network.parameters()
         self.optimizer = torch.optim.Adam(
-            self.network.parameters(),
+            params_to_optimize,
             lr=self.hparams["lr"],
             weight_decay=self.hparams['weight_decay']
         )
