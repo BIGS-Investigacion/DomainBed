@@ -87,10 +87,10 @@ if __name__ == "__main__":
                 hparams.update(json.load(file))
 
     # Load custom model
-    if args.model is not None:
+    if args.model:
         hparams.update({"custom_net":args.model})
     # load pre-trained weights from checkpoint path if provided
-    if args.checkpoint_path is not None:
+    if args.checkpoint_path:
         hparams.update({"checkpoint_path":args.checkpoint_path})
 
     print('HParams:')
@@ -252,6 +252,7 @@ if __name__ == "__main__":
             checkpoint_vals[key].append(val)
 
         if (step % checkpoint_freq == 0) or (step == n_steps - 1):
+            eval_start_time = time.time()
             results = {
                 'step': step,
                 'epoch': step / steps_per_epoch,
@@ -272,6 +273,7 @@ if __name__ == "__main__":
 
             results['mem_gb'] = torch.cuda.max_memory_allocated() / (1024.*1024.*1024.)
             results['train_out'] = train_out_acc
+            results['eval_time'] = time.time() - eval_start_time
 
             results_keys = sorted(results.keys())
             if results_keys != last_results_keys:

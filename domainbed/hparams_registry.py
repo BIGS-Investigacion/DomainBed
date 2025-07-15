@@ -39,6 +39,7 @@ def _hparams(algorithm, dataset, random_seed):
     _hparam('freeze_bn', False, lambda r: False)
     _hparam('lars', False, lambda r: False)
     _hparam('linear_steps', 500, lambda r: 500)
+    _hparam('lora', True, lambda r: True)
     _hparam('resnet_dropout', 0., lambda r: r.choice([0., 0.1, 0.5]))
     _hparam('vit_dropout', 0., lambda r: r.choice([0., 0.1, 0.5]))
     _hparam('class_balanced', False, lambda r: False)
