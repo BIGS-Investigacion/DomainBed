@@ -11,6 +11,14 @@ def set_transforms(data_type, model):
             transforms = DBT.aug_biomed
         elif "RetCCL" in model:
             transforms = DBT.aug_retccl
+        elif "Virchow2" in model:
+            transforms = DBT.aug_virchow2
+        elif "GPFM" in model:
+            transforms = DBT.aug_gpfm
+        elif "mSTAR" in model:
+            transforms = DBT.aug_mstar
+        elif "Conch" in model:
+            transforms = DBT.aug_conch
         else:
             raise NotImplementedError
     
@@ -23,6 +31,14 @@ def set_transforms(data_type, model):
             transforms = DBT.basic_biomed
         elif "RetCCL" in model:
             transforms = DBT.basic_retccl
+        elif "Virchow2" in model:
+            transforms = DBT.basic_virchow2
+        elif "GPFM" in model:
+            transforms = DBT.basic_gpfm
+        elif "mSTAR" in model:
+            transforms = DBT.basic_mstar
+        elif "Conch" in model:
+            transforms = DBT.basic_conch
         else:
             raise NotImplementedError
 

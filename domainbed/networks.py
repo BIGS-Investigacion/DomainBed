@@ -274,38 +274,41 @@ class ContextNet(nn.Module):
     def forward(self, x):
         return self.context_net(x)
 
-class RetCCL(torch.nn.Module):
-    """ResNet with the softmax chopped off and the batchnorm frozen"""
+class CustomModel(torch.nn.Module):
+    require_checkpoint: bool = False
+
     def __init__(self, hparams):
-        from domainbed.patho_networks import retccl_rn50
-        super(RetCCL, self).__init__()
+        super(CustomModel, self).__init__()
+        from peft import LoraConfig, get_peft_model, TaskType
 
-        print('Model:')
-        print("\tRestNet50 pretrained on RetCCL")
+        network, self.n_outputs = self.build_network()
 
-        self.network = retccl_rn50(num_classes=128,mlp=False, two_branch=False, normlinear=True)
-        self.n_outputs = self.network.fc.in_features
-        
-        # save memory
-        del self.network.fc
-        self.network.fc = Identity()
+        lora_config = LoraConfig(
+            r=8,
+            lora_alpha=8,
+            target_modules=['qkv'],
+            bias='none',
+            lora_dropout = 0.05
+        )
+
+        self.network = get_peft_model(network, lora_config) if hparams['lora'] else network
 
         if "checkpoint_path" in hparams.keys():
             self.network.load_state_dict(torch.load(hparams["checkpoint_path"]), strict=True)
-        else:
+        elif self.require_checkpoint:
             raise NotImplementedError
-
-        # self.network = remove_batch_norm_from_resnet(self.network)
 
         if hparams["freeze_bn"]:
             self.freeze_bn()
+        
         self.hparams = hparams
         self.dropout = nn.Dropout(hparams['resnet_dropout'])
-        self.activation = nn.Identity() # for URM; does not affect other algorithms
+
+    def build_network(self):
+        raise NotImplementedError
 
     def forward(self, x):
-        """Encode x into a feature vector of size n_outputs."""
-        return self.activation(self.dropout(self.network(x)))
+        raise NotImplementedError
 
     def train(self, mode=True):
         """
@@ -320,78 +323,136 @@ class RetCCL(torch.nn.Module):
             if isinstance(m, nn.BatchNorm2d):
                 m.eval()
 
-class BiomedCLIP(nn.Module):
-    def __init__(self, hparams):
+class RetCCL(CustomModel):
+    require_checkpoint = True
+
+    def build_network(self):
+        from domainbed.patho_networks import retccl_rn50
+
+        print('Model:')
+        print("\tRestNet50 pretrained on RetCCL")
+
+        network = retccl_rn50(num_classes=128,mlp=False, two_branch=False, normlinear=True)
+        n_outputs = network.fc.in_features
+        
+        # save memory
+        del network.fc
+        network.fc = Identity()
+
+        return network, n_outputs
+
+    def forward(self, x):
+        return self.activation(self.dropout(self.network(x)))
+
+class BiomedCLIP(CustomModel):
+    require_checkpoint = False
+
+    def build_network(self):
         from open_clip import create_model_from_pretrained, get_tokenizer
-        super(BiomedCLIP, self).__init__()
 
         print('Model:')
         print("\tBiomedCLIP")
 
-        self.network, _ = create_model_from_pretrained('hf-hub:microsoft/BiomedCLIP-PubMedBERT_256-vit_base_patch16_224')
-        self.n_outputs = self.network._modules['visual'].head.proj.out_features
+        network, _ = create_model_from_pretrained('hf-hub:microsoft/BiomedCLIP-PubMedBERT_256-vit_base_patch16_224')
+        n_outputs = network._modules['visual'].head.proj.out_features
 
-        if "checkpoint_path" in hparams.keys():
-            self.network.load_state_dict(torch.load(hparams["checkpoint_path"]), strict=True)
-
-        if hparams["freeze_bn"]:
-            self.freeze_bn()
-        
-        self.hparams = hparams
-        self.dropout = nn.Dropout(hparams['resnet_dropout'])
+        return network, n_outputs
 
     def forward(self, x):
         """Encode x into a feature vector of size n_outputs."""
         return self.dropout(self.network(x)[0])
 
-    def train(self, mode=True):
-        """
-        Override the default train() to freeze the BN parameters
-        """
-        super().train(mode)
-        if self.hparams["freeze_bn"]:
-            self.freeze_bn()
+class Uni(CustomModel):
+    require_checkpoint = False
 
-    def freeze_bn(self):
-        for m in self.network.modules():
-            if isinstance(m, nn.BatchNorm2d):
-                m.eval()
-
-class Uni(nn.Module):
-    def __init__(self, hparams):
-        super(Uni, self).__init__()
+    def build_network(self):
 
         print('Model:')
         print("\tUni (ViT-L16)")
 
-        self.network = timm.create_model("vit_large_patch16_224", img_size=224, patch_size=16, init_values=1e-5, num_classes=0, dynamic_img_size=True)
-        self.n_outputs = self.network.norm.normalized_shape[0]
+        network = timm.create_model("vit_large_patch16_224", img_size=224, patch_size=16, init_values=1e-5, num_classes=0, dynamic_img_size=True)
+        n_outputs = network.norm.normalized_shape[0]
 
-        if "checkpoint_path" in hparams.keys():
-            self.network.load_state_dict(torch.load(hparams["checkpoint_path"], map_location="cpu"), strict=True)
-
-        if hparams["freeze_bn"]:
-            self.freeze_bn()
-        
-        self.hparams = hparams
-        self.dropout = nn.Dropout(hparams['resnet_dropout'])
+        return network, n_outputs
 
     def forward(self, x):
         """Encode x into a feature vector of size n_outputs."""
         return self.dropout(self.network(x))
 
-    def train(self, mode=True):
-        """
-        Override the default train() to freeze the BN parameters
-        """
-        super().train(mode)
-        if self.hparams["freeze_bn"]:
-            self.freeze_bn()
+class Virchow2(CustomModel):
+    require_checkpoint = False
 
-    def freeze_bn(self):
-        for m in self.network.modules():
-            if isinstance(m, nn.BatchNorm2d):
-                m.eval()
+    def build_network(self):
+        from timm.layers import SwiGLUPacked
+
+        print('Model:')
+        print("\tVirchow2 (ViT-H14)")
+
+        network = timm.create_model("hf_hub:paige-ai/Virchow2", pretrained=True, mlp_layer=SwiGLUPacked, act_layer=torch.nn.SiLU)
+        n_outputs = 2560
+
+        return network, n_outputs
+
+    def forward(self, x):
+        output = self.dropout(self.network(x))
+        
+        class_token = output[:, 0]
+        patch_tokens = output[:, 5:]
+
+        return torch.cat([class_token, patch_tokens.mean(1)], dim=-1)
+
+class GPFM(CustomModel):
+    require_checkpoint = False
+
+    def build_network(self):
+        from domainbed.patho_networks import GPFM_get_model,GPFM_get_custom_transformer
+
+        print('Model:')
+        print("\tGPFM (ViT-L14)")
+
+        network = GPFM_get_model('GPFM', 0, 1)
+        n_outputs = 1024
+
+        return network, n_outputs
+
+    def forward(self, x):
+        return self.dropout(self.network(x))
+
+class mSTAR(CustomModel):
+    require_checkpoint = False
+
+    def build_network(self):
+
+        print('Model:')
+        print("\tmSTAR (ViT-L16)")
+        
+        network = timm.create_model('hf-hub:Wangyh/mSTAR', pretrained=True, init_values=1e-5, dynamic_img_size=True)
+        n_outputs = 1024
+
+        return network, n_outputs
+
+    def forward(self, x):
+        return self.dropout(self.network(x))
+
+class Conch(CustomModel):
+    require_checkpoint = False
+
+    def build_network(self):
+        require_checkpoint = True
+        from conch.open_clip_custom import create_model_from_pretrained
+
+        print('Model:')
+        print("\tmConch (ViT-B16)")
+
+        network, _ = create_model_from_pretrained("conch_ViT-B-16", checkpoint_path="/home/jesferrom/pytorch-models/conch_chkpt.bin")
+        network = network.visual.to(torch.device("cuda"))
+
+        n_outputs = 512 if network.use_attentional_pool_contrast else 768
+        
+        return network, n_outputs
+
+    def forward(self, x):
+        return self.dropout(self.network.forward_no_head(x, normalize=True))
 
 def Featurizer(input_shape, hparams):
     """Auto-select an appropriate featurizer for the given input shape."""

@@ -1,4 +1,5 @@
 from torchvision import transforms as T
+from torchvision.transforms import InterpolationMode
 
 UNI_MEAN = (0.485, 0.456, 0.406)
 UNI_STD = (0.229, 0.224, 0.225)
@@ -77,5 +78,83 @@ aug_retccl = T.Compose(
         T.RandomGrayscale(p=0.1),
         T.ToTensor(),
         T.Normalize(mean = UNI_MEAN, std = UNI_STD),
+    ]
+)
+
+basic_virchow2 = T.Compose(
+    [
+        T.Resize(size=224, interpolation=InterpolationMode.BICUBIC, max_size=None, antialias=True),
+        T.CenterCrop(size=(224, 224)),
+        T.ToTensor(),
+        T.Normalize(mean = UNI_MEAN, std = UNI_STD)
+    ]
+)
+
+aug_virchow2 = T.Compose(
+    [
+        T.RandomResizedCrop(224, scale=(0.7, 1.0)),
+        T.RandomHorizontalFlip(),
+        T.ColorJitter(0.3, 0.3, 0.3, 0.3),
+        T.RandomGrayscale(p=0.1),
+        T.ToTensor(),
+        T.Normalize(mean = UNI_MEAN, std = UNI_STD)
+    ]
+)
+
+
+basic_gpfm = T.Compose(
+    [
+        T.Resize(size=224, interpolation=InterpolationMode.BICUBIC, max_size=None, antialias=True),
+        T.ToTensor(),
+        T.Normalize(mean = UNI_MEAN, std = UNI_STD)
+    ]
+)
+
+aug_gpfm = T.Compose(
+    [
+        T.RandomResizedCrop(224, scale=(0.7, 1.0)),
+        T.RandomHorizontalFlip(),
+        T.ColorJitter(0.3, 0.3, 0.3, 0.3),
+        T.RandomGrayscale(p=0.1),
+        T.ToTensor(),
+        T.Normalize(mean = UNI_MEAN, std = UNI_STD)
+    ]
+)
+
+basic_mstar = T.Compose(
+    [
+        T.Resize(size=224),
+        T.ToTensor(),
+        T.Normalize(mean = UNI_MEAN, std = UNI_STD)
+    ]
+)
+
+aug_mstar = T.Compose(
+    [
+        T.RandomResizedCrop(224, scale=(0.7, 1.0)),
+        T.RandomHorizontalFlip(),
+        T.ColorJitter(0.3, 0.3, 0.3, 0.3),
+        T.RandomGrayscale(p=0.1),
+        T.ToTensor(),
+        T.Normalize(mean = UNI_MEAN, std = UNI_STD)
+    ]
+)
+
+basic_conch = T.Compose(
+    [
+        T.Resize(size=224, interpolation=InterpolationMode.BICUBIC, max_size=None, antialias=True),
+        T.ToTensor(),
+        T.Normalize(mean = CONCH_MEAN, std = CONCH_STD)
+    ]
+)
+
+aug_conch = T.Compose(
+    [
+        T.RandomResizedCrop(224, scale=(0.7, 1.0)),
+        T.RandomHorizontalFlip(),
+        T.ColorJitter(0.3, 0.3, 0.3, 0.3),
+        T.RandomGrayscale(p=0.1),
+        T.ToTensor(),
+        T.Normalize(mean = CONCH_MEAN, std = CONCH_STD)
     ]
 )
