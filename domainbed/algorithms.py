@@ -116,7 +116,7 @@ class ERM(Algorithm):
         all_x = torch.cat([x for x, y in minibatches])
         all_y = torch.cat([y for x, y in minibatches])
 
-        with torch.autocast(device_type="cuda", dtype=torch.bfloat16):
+        with torch.autocast(device_type="cuda", dtype=torch.float16):
             loss = F.cross_entropy(self.predict(all_x), all_y)
 
         self.optimizer.zero_grad()
