@@ -39,7 +39,7 @@ def _hparams(algorithm, dataset, random_seed):
     _hparam('freeze_bn', False, lambda r: False)
     _hparam('lars', False, lambda r: False)
     _hparam('linear_steps', 500, lambda r: 500)
-    _hparam('lora', True, lambda r: True)
+    _hparam('lora', False, lambda r: False)
     _hparam('resnet_dropout', 0., lambda r: r.choice([0., 0.1, 0.5]))
     _hparam('vit_dropout', 0., lambda r: r.choice([0., 0.1, 0.5]))
     _hparam('class_balanced', False, lambda r: False)
@@ -234,7 +234,7 @@ def _hparams(algorithm, dataset, random_seed):
     elif dataset == 'DomainNet':
         _hparam('batch_size', 32, lambda r: int(2**r.uniform(3, 5)))
     else:
-        _hparam('batch_size', 32, lambda r: int(2**r.uniform(3, 5.5)))
+        _hparam('batch_size', 32, lambda r: int(2**r.uniform(3, 6)))
 
     if algorithm in ['DANN', 'CDANN'] and dataset in SMALL_IMAGES:
         _hparam('lr_g', 1e-3, lambda r: 10**r.uniform(-4.5, -2.5))
