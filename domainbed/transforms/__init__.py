@@ -19,6 +19,8 @@ def set_transforms(data_type, model):
             transforms = DBT.aug_mstar
         elif "Conch" in model:
             transforms = DBT.aug_conch
+        elif "Phikon" in model:
+            transforms = DBT.aug_phikon
         else:
             raise NotImplementedError
     
@@ -39,6 +41,8 @@ def set_transforms(data_type, model):
             transforms = DBT.basic_mstar
         elif "Conch" in model:
             transforms = DBT.basic_conch
+        elif "Phikon" in model:
+            transforms = DBT.basic_phikon
         else:
             raise NotImplementedError
 

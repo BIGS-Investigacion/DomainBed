@@ -438,7 +438,6 @@ class Conch(CustomModel):
     require_checkpoint = False
 
     def build_network(self):
-        require_checkpoint = True
         from conch.open_clip_custom import create_model_from_pretrained
 
         print('Model:')
@@ -453,6 +452,22 @@ class Conch(CustomModel):
 
     def forward(self, x):
         return self.dropout(self.network.forward_no_head(x, normalize=True))
+
+class Phikon(CustomModel):
+    require_checkpoint = False
+
+    def build_network(self):
+        from transformers import AutoImageProcessor, AutoModel
+        print('Model:')
+        print("\tPhikon (ViT-B16)")
+
+        network = AutoModel.from_pretrained("owkin/phikon")
+        n_outputs = 768
+
+        return network, n_outputs
+
+    def forward(self, x):
+        return  self.dropout(self.network(x).last_hidden_state[:, 0, :])
 
 def Featurizer(input_shape, hparams):
     """Auto-select an appropriate featurizer for the given input shape."""

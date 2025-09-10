@@ -83,7 +83,7 @@ aug_retccl = T.Compose(
 
 basic_virchow2 = T.Compose(
     [
-        T.Resize(size=224, interpolation=InterpolationMode.BICUBIC, max_size=None, antialias=True),
+        T.Resize(size=(224,224), interpolation=InterpolationMode.BICUBIC, max_size=None, antialias=True),
         T.CenterCrop(size=(224, 224)),
         T.ToTensor(),
         T.Normalize(mean = UNI_MEAN, std = UNI_STD)
@@ -104,7 +104,7 @@ aug_virchow2 = T.Compose(
 
 basic_gpfm = T.Compose(
     [
-        T.Resize(size=224, interpolation=InterpolationMode.BICUBIC, max_size=None, antialias=True),
+        T.Resize(size=(224,224), interpolation=InterpolationMode.BICUBIC, max_size=None, antialias=True),
         T.ToTensor(),
         T.Normalize(mean = UNI_MEAN, std = UNI_STD)
     ]
@@ -123,7 +123,7 @@ aug_gpfm = T.Compose(
 
 basic_mstar = T.Compose(
     [
-        T.Resize(size=224),
+        T.Resize(size=(224,224)),
         T.ToTensor(),
         T.Normalize(mean = UNI_MEAN, std = UNI_STD)
     ]
@@ -142,7 +142,7 @@ aug_mstar = T.Compose(
 
 basic_conch = T.Compose(
     [
-        T.Resize(size=224, interpolation=InterpolationMode.BICUBIC, max_size=None, antialias=True),
+        T.Resize(size=(224,224), interpolation=InterpolationMode.BICUBIC, max_size=None, antialias=True),
         T.ToTensor(),
         T.Normalize(mean = CONCH_MEAN, std = CONCH_STD)
     ]
@@ -156,5 +156,24 @@ aug_conch = T.Compose(
         T.RandomGrayscale(p=0.1),
         T.ToTensor(),
         T.Normalize(mean = CONCH_MEAN, std = CONCH_STD)
+    ]
+)
+
+basic_phikon = T.Compose(
+    [
+        T.Resize(size=(224,224), interpolation=InterpolationMode.BICUBIC, max_size=None, antialias=True),
+        T.ToTensor(),
+        T.Normalize(mean = UNI_MEAN, std = UNI_STD)
+    ]
+)
+
+aug_phikon = T.Compose(
+    [
+        T.RandomResizedCrop(224, scale=(0.7, 1.0)),
+        T.RandomHorizontalFlip(),
+        T.ColorJitter(0.3, 0.3, 0.3, 0.3),
+        T.RandomGrayscale(p=0.1),
+        T.ToTensor(),
+        T.Normalize(mean = UNI_MEAN, std = UNI_STD)
     ]
 )
