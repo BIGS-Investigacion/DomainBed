@@ -41,8 +41,11 @@ DATASETS = [
     "SpawriousM2M_medium",
     "SpawriousM2M_hard",
     # External datasets
+    "BreastHist",
     "CervixCyto",
-    "ColoHisto"
+    "ColoHisto",
+    "LungHist",
+    "ProstateHist"
 ]
 
 def get_dataset_class(dataset_name):
@@ -58,7 +61,7 @@ def num_environments(dataset_name):
 
 class MultipleDomainDataset:
     N_STEPS = 5001           # Default, subclasses may override
-    CHECKPOINT_FREQ = 100    # Default, subclasses may override
+    CHECKPOINT_FREQ = 200    # Default, subclasses may override
     N_WORKERS = 8            # Default, subclasses may override
     ENVIRONMENTS = None      # Subclasses should override
     INPUT_SHAPE = None       # Subclasses should override
@@ -256,8 +259,16 @@ class SVIRO(MultipleEnvironmentImageFolder):
         self.dir = os.path.join(root, "sviro/")
         super().__init__(self.dir, test_envs, hparams['data_augmentation'], hparams)
 
+# Custom medical datasets
+class BreastHist(MultipleEnvironmentImageFolder):
+    ENVIRONMENTS = ["BACH", "BRACS", "BreaKHis", "Burnasyan"]
+    def __init__(self, root, test_envs, hparams):
+        self.dir = os.path.join(root, "BreastHist/")
+        model = hparams['custom_net'] if hparams['custom_net'] else "Resnet"
+        super().__init__(self.dir, test_envs, hparams['data_augmentation'], hparams, model)
+
 class CervixCyto(MultipleEnvironmentImageFolder):
-    ENVIRONMENTS = ["bhs", "cyto93", "lbc", "repomed"]
+    ENVIRONMENTS = ["BMT", "Herlev", "HiCervix", "LBC2020"]
     def __init__(self, root, test_envs, hparams):
         self.dir = os.path.join(root, "CervixCyto/")
         model = hparams['custom_net'] if hparams['custom_net'] else "Resnet"
@@ -267,6 +278,20 @@ class ColoHisto(MultipleEnvironmentImageFolder):
     ENVIRONMENTS = ["Chaoyang", "CRC-VAL-HE-7K", "Kather", "LC25000"]
     def __init__(self, root, test_envs, hparams):
         self.dir = os.path.join(root, "ColoHisto/")
+        model = hparams['custom_net'] if hparams['custom_net'] else "Resnet"
+        super().__init__(self.dir, test_envs, hparams['data_augmentation'], hparams, model)
+
+class LungHist(MultipleEnvironmentImageFolder):
+    ENVIRONMENTS = ["LC25000", "LubLung", "LungHist700", "UNN-LC"]
+    def __init__(self, root, test_envs, hparams):
+        self.dir = os.path.join(root, "LungHist/")
+        model = hparams['custom_net'] if hparams['custom_net'] else "Resnet"
+        super().__init__(self.dir, test_envs, hparams['data_augmentation'], hparams, model)
+
+class ProstateHist(MultipleEnvironmentImageFolder):
+    ENVIRONMENTS = ["CrowdedGleason", "Gleason2019", "Gleason_CNN", "SICAPv2"]
+    def __init__(self, root, test_envs, hparams):
+        self.dir = os.path.join(root, "ProstateHist/")
         model = hparams['custom_net'] if hparams['custom_net'] else "Resnet"
         super().__init__(self.dir, test_envs, hparams['data_augmentation'], hparams, model)
 
