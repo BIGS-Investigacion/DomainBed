@@ -86,10 +86,15 @@ if __name__ == "__main__":
             with open(args.hparams, 'r') as file:
                 hparams.update(json.load(file))
 
-    # Load custom model
+    # The arguments below override values in the hparams configuration. If
+    # you provide a .json file via --hparams specifying the model and/or
+    # path, omit these arguments when running the script.
+
+    # Load custom model (overrides hparams configuration)
     if args.model:
         hparams.update({"custom_net":args.model})
-    # load pre-trained weights from checkpoint path if provided
+    # Load pre-trained weights from checkpoint path if provided (overrides
+    # hparams configuration).
     if args.checkpoint_path:
         hparams.update({"checkpoint_path":args.checkpoint_path})
 
@@ -164,7 +169,9 @@ if __name__ == "__main__":
         if i in args.test_envs:
             env_root = env.underlying_dataset.underlying_dataset.root
             env_name = env_root.split('/')[-1]
+            env_classes = env.underlying_dataset.underlying_dataset.class_to_idx
             print(f"\t{env_name} at {env_root}")
+            print(f"\tClasses: {env_classes}")
 
     if args.task == "domain_adaptation" and len(uda_splits) == 0:
         raise ValueError("Not enough unlabeled samples for domain adaptation.")
@@ -257,6 +264,7 @@ if __name__ == "__main__":
                 'step': step,
                 'epoch': step / steps_per_epoch,
             }
+            summaries = {}
 
             for key, val in checkpoint_vals.items():
                 results[key] = np.mean(val)
@@ -266,16 +274,18 @@ if __name__ == "__main__":
             for name, loader, weights in evals:
                 acc = misc.accuracy(algorithm, loader, weights, device)
                 results[name+'_acc'] = acc
-
-                check_test = any([True for i in args.test_envs if str(i) in name])
-                train_out.update({name+'_acc':acc}) if ('out' in name and not check_test) else None
-                train_out_acc = np.mean(list(train_out.values()))
+                check_test = any(str(i) in name for i in args.test_envs)
+                if 'out' in name and not check_test:
+                    train_out[name+'_acc'] = acc
+            
+            train_out = np.mean([v for k,v in train_out.items() if k.endswith('_acc')])
 
             results['mem_gb'] = torch.cuda.max_memory_allocated() / (1024.*1024.*1024.)
-            results['train_out'] = train_out_acc
+            summaries['train_out'] = train_out
             results['eval_time'] = time.time() - eval_start_time
 
-            results_keys = sorted(results.keys())
+            results_keys = sorted(list(results.keys()) + ['train_out'])
+            results.update(summaries)
             if results_keys != last_results_keys:
                 misc.print_row(results_keys, colwidth=12)
                 last_results_keys = results_keys
@@ -300,8 +310,8 @@ if __name__ == "__main__":
 
             # early stopping
             if args.es_val > 0:
-                if train_out_acc > (best_acc + 1e-3):
-                    best_acc = train_out_acc
+                if train_out > (best_acc + 1e-3):
+                    best_acc = train_out
                     es_count = 0
                     save_checkpoint('model.pkl') if not args.save_model_every_checkpoint else None
                 else:
