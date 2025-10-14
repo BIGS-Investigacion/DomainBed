@@ -164,7 +164,7 @@ class ResNet(torch.nn.Module):
             self.n_outputs = 2048
             print("\ResNet50 pretrained on ImageNet with AugMix")
         
-        if "checkpoint_path" in hparams.keys():
+        if hparams["checkpoint_path"]:
             self.network.load_state_dict(torch.load(hparams["checkpoint_path"]))
 
         # self.network = remove_batch_norm_from_resnet(self.network)
@@ -279,21 +279,9 @@ class CustomModel(torch.nn.Module):
 
     def __init__(self, hparams):
         super(CustomModel, self).__init__()
-        from peft import LoraConfig, get_peft_model, TaskType
+        self.network, self.n_outputs = self.build_network()
 
-        network, self.n_outputs = self.build_network()
-
-        lora_config = LoraConfig(
-            r=8,
-            lora_alpha=8,
-            target_modules=['qkv'],
-            bias='none',
-            lora_dropout = 0.05
-        )
-
-        self.network = get_peft_model(network, lora_config) if hparams['lora'] else network
-
-        if "checkpoint_path" in hparams.keys():
+        if hparams["checkpoint_path"]:
             self.network.load_state_dict(torch.load(hparams["checkpoint_path"]), strict=True)
         elif self.require_checkpoint:
             raise NotImplementedError
@@ -444,14 +432,18 @@ class Conch(CustomModel):
         print("\tmConch (ViT-B16)")
 
         network, _ = create_model_from_pretrained("conch_ViT-B-16", checkpoint_path="/home/jesferrom/pytorch-models/conch_chkpt.bin")
-        network = network.visual.to(torch.device("cuda"))
+        network = network.to(torch.device("cuda"))
 
-        n_outputs = 512 if network.use_attentional_pool_contrast else 768
+        # disable contrastive learning
+        network.visual.use_attentional_pool_contrast = False
+        network.visual.use_attentional_pool_caption = False
+
+        n_outputs = 512 if network.visual.use_attentional_pool_contrast else 768
         
         return network, n_outputs
 
     def forward(self, x):
-        return self.dropout(self.network.forward_no_head(x, normalize=True))
+        return self.dropout(self.network.encode_image(x, normalize=True, proj_contrast=self.network.visual.use_attentional_pool_contrast))
 
 class Phikon(CustomModel):
     require_checkpoint = False

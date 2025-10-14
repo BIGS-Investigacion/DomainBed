@@ -15,6 +15,7 @@ except:
     backpack = None
 
 from domainbed import networks
+from domainbed.lib import peft_utils
 from domainbed.lib.misc import (
     random_pairs_of_minibatches, split_meta_train_test, ParamDict,
     MovingAverage, ErmPlusPlusMovingAvg, l2_between_dicts, proj, Nonparametric,
@@ -24,6 +25,7 @@ from domainbed.lib.misc import (
 
 ALGORITHMS = [
     'ERM',
+    'ERM_LoRA',
     'ERMPlusPlus',
     'Fish',
     'IRM',
@@ -112,11 +114,16 @@ class ERM(Algorithm):
             weight_decay=self.hparams['weight_decay']
         )
 
+        self.autocast = hparams["autocast"]
+
     def update(self, minibatches, unlabeled=None):
         all_x = torch.cat([x for x, y in minibatches])
         all_y = torch.cat([y for x, y in minibatches])
 
-        with torch.autocast(device_type="cuda", dtype=torch.float16):
+        if self.autocast:
+            with torch.autocast(device_type="cuda", dtype=torch.float16):
+                loss = F.cross_entropy(self.predict(all_x), all_y)
+        else:
             loss = F.cross_entropy(self.predict(all_x), all_y)
 
         self.optimizer.zero_grad()
@@ -127,6 +134,26 @@ class ERM(Algorithm):
 
     def predict(self, x):
         return self.network(x)
+
+class ERM_LoRA(ERM):
+
+    def __init__(self, input_shape, num_classes, num_domains, hparams):
+        from peft import get_peft_model
+        from domainbed.lib.peft_utils import set_LoRA_config
+
+        super(ERM_LoRA, self).__init__(input_shape, num_classes, num_domains, hparams)
+
+        lora_config = set_LoRA_config(hparams)
+        self.featurizer = get_peft_model(self.featurizer, lora_config)
+        self.network = nn.Sequential(self.featurizer, self.classifier)
+
+        params_to_optimize = self.network.parameters()
+
+        self.optimizer = torch.optim.Adam(
+            params_to_optimize,
+            lr=self.hparams["lr"],
+            weight_decay=self.hparams['weight_decay']
+        )
 
 class ERMPlusPlus(Algorithm,ErmPlusPlusMovingAvg):
     """

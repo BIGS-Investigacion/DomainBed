@@ -35,14 +35,15 @@ def _hparams(algorithm, dataset, random_seed):
     _hparam('vit', False, lambda r: False)
     _hparam('vit_attn_tune', False, lambda r: False)
     _hparam('custom_net', False, lambda r: False)
+    _hparam('checkpoint_path', False, lambda r: False)
     _hparam('linear_probe', False, lambda r: False)
     _hparam('freeze_bn', False, lambda r: False)
     _hparam('lars', False, lambda r: False)
     _hparam('linear_steps', 500, lambda r: 500)
-    _hparam('lora', False, lambda r: False)
     _hparam('resnet_dropout', 0., lambda r: r.choice([0., 0.1, 0.5]))
     _hparam('vit_dropout', 0., lambda r: r.choice([0., 0.1, 0.5]))
     _hparam('class_balanced', False, lambda r: False)
+    _hparam('autocast', False, lambda r: False)
     # TODO: nonlinear classifiers disabled
     _hparam('nonlinear_classifier', False,
             lambda r: bool(r.choice([False, False])))
@@ -250,6 +251,13 @@ def _hparams(algorithm, dataset, random_seed):
         _hparam('weight_decay_g', 0., lambda r: 0.)
     elif algorithm in ['DANN', 'CDANN']:
         _hparam('weight_decay_g', 0., lambda r: 10**r.uniform(-6, -2))
+
+    if algorithm in ['ERM_LoRA']:
+        _hparam('lora_r', 8, lambda r: 8)
+        _hparam('lora_alpha', 8, lambda r: 8)
+        _hparam('lora_target_modules', ['qkv'], lambda r: ['qkv'])
+        _hparam('lora_bias', 'none', lambda r: 'none')
+        _hparam('lora_dropout', 0.05, lambda r: 0.05)
 
     return hparams
 
