@@ -107,6 +107,10 @@ class ERM(Algorithm):
         
         self.network = nn.Sequential(self.featurizer, self.classifier)
 
+        if hparams['linear_probe']:
+            for param in self.network[0].parameters():
+                param.requires_grad = False
+
         params_to_optimize = self.classifier.parameters() if hparams['linear_probe'] else self.network.parameters()
         self.optimizer = torch.optim.Adam(
             params_to_optimize,
@@ -121,18 +125,30 @@ class ERM(Algorithm):
         all_y = torch.cat([y for x, y in minibatches])
 
         if self.autocast:
+            if not hasattr(self, 'scaler'):
+                assert torch.cuda.is_available()
+                self.scaler = torch.amp.GradScaler(device='cuda')
             with torch.autocast(device_type="cuda", dtype=torch.float16):
                 loss = F.cross_entropy(self.predict(all_x), all_y)
+
+            self.optimizer.zero_grad()
+            self.scaler.scale(loss).backward()
+            self.scaler.step(self.optimizer)
+            self.scaler.update()
+            
         else:
             loss = F.cross_entropy(self.predict(all_x), all_y)
 
-        self.optimizer.zero_grad()
-        loss.backward()
-        self.optimizer.step()
+            self.optimizer.zero_grad()
+            loss.backward()
+            self.optimizer.step()
 
         return {'loss': loss.item()}
 
     def predict(self, x):
+        return self.network(x)
+
+    def forward(self, x):
         return self.network(x)
 
 class ERM_LoRA(ERM):
