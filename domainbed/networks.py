@@ -432,10 +432,9 @@ class Conch(CustomModel):
         print("\tmConch (ViT-B16)")
 
         network, _ = create_model_from_pretrained("conch_ViT-B-16", checkpoint_path="/home/jesferrom/pytorch-models/conch_chkpt.bin")
-        network = network.to(torch.device("cuda"))
 
         # disable contrastive learning
-        network.visual.use_attentional_pool_contrast = False
+        network.visual.use_attentional_pool_contrast = True
         network.visual.use_attentional_pool_caption = False
 
         n_outputs = 512 if network.visual.use_attentional_pool_contrast else 768
