@@ -3,3 +3,18 @@ domainbed/facebook.py
 
 domainbed/data/*
 train_output/*
+sweep_output/
+results/
+config/
+TRAIN_OUTPUTS/
+
+# logs
+slurm*
+*.out
+
+# aux
+*.png
+*.json
+*.jsonl
+*.csv
+*.pt
