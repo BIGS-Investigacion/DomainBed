@@ -84,7 +84,7 @@ class Job:
             shutil.rmtree(job.output_dir)
         print(f'Deleted {len(jobs)} jobs!')
 
-def all_test_env_combinations(n):
+def old_all_test_env_combinations(n):
     """
     For a dataset with n >= 3 envs, return all combinations of 1 and 2 test
     envs.
@@ -92,6 +92,16 @@ def all_test_env_combinations(n):
     assert(n >= 3)
     for i in range(n):
         yield [i]
+        for j in range(i+1, n):
+            yield [i, j]
+
+def all_test_env_combinations(n):
+    """
+    For a dataset with n >= 3 envs, return all combinations of 2 test
+    envs.
+    """
+    assert(n >= 3)
+    for i in range(n):
         for j in range(i+1, n):
             yield [i, j]
 

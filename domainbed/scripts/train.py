@@ -43,7 +43,7 @@ if __name__ == "__main__":
         help='Checkpoint every N steps. Default is dataset-dependent.')
     parser.add_argument('--test_envs', type=int, nargs='+', default=[0])
     parser.add_argument('--output_dir', type=str, default="train_output")
-    parser.add_argument('--holdout_fraction', type=float, default=0.2)
+    parser.add_argument('--holdout_fraction', type=float, default=0.0)
     parser.add_argument('--uda_holdout_fraction', type=float, default=0,
         help="For domain adaptation, % of test to use unlabeled for training.")
     parser.add_argument('--skip_model_save', action='store_true')
@@ -137,13 +137,17 @@ if __name__ == "__main__":
     for env_i, env in enumerate(dataset):
         uda = []
 
-        if env_i in args.test_envs and args.full_test_data:
+        """if env_i in args.test_envs and args.full_test_data:
             _, in_ = misc.split_dataset(env,
                 0,
                 misc.seed_hash(args.trial_seed, env_i))
             out = in_
         else:
             out, in_ = misc.split_dataset(env,
+            int(len(env)*args.holdout_fraction),
+            misc.seed_hash(args.trial_seed, env_i))"""
+
+        out, in_ = misc.split_dataset(env,
             int(len(env)*args.holdout_fraction),
             misc.seed_hash(args.trial_seed, env_i))
 
@@ -191,11 +195,17 @@ if __name__ == "__main__":
         num_workers=dataset.N_WORKERS)
         for i, (env, env_weights) in enumerate(uda_splits)]
 
-    eval_loaders = [FastDataLoader(
+    """eval_loaders = [FastDataLoader(
         dataset=env,
         batch_size=64,
         num_workers=dataset.N_WORKERS)
-        for env, _ in (in_splits + out_splits + uda_splits)]
+        for env, _ in (in_splits + out_splits + uda_splits)]"""
+    eval_loaders = [FastDataLoader( 
+        dataset=env, 
+        batch_size=64, 
+        num_workers=dataset.N_WORKERS) 
+        for env, _ in (in_splits + out_splits + uda_splits)
+        if len(env) > 0]
     eval_weights = [None for _, weights in (in_splits + out_splits + uda_splits)]
     eval_loader_names = ['env{}_in'.format(i)
         for i in range(len(in_splits))]
@@ -241,7 +251,7 @@ if __name__ == "__main__":
 
 
     last_results_keys = None
-    best_acc = 0
+    best_loss = 10000
     es_count = 0
     for step in range(start_step, n_steps):
         step_start_time = time.time()
@@ -264,32 +274,68 @@ if __name__ == "__main__":
                 'step': step,
                 'epoch': step / steps_per_epoch,
             }
-            summaries = {}
+            summaries = results.copy()
 
             for key, val in checkpoint_vals.items():
                 results[key] = np.mean(val)
 
             evals = zip(eval_loader_names, eval_loaders, eval_weights)
             train_out = collections.defaultdict(list)
+            bacc_out = collections.defaultdict(list)
+            f1_out = collections.defaultdict(list)
+            auroc_out = collections.defaultdict(list)
+            results_per_domain = {}
+
+            split_metrics = {
+                'in': collections.defaultdict(list),
+                'out': collections.defaultdict(list),
+            }
+
             for name, loader, weights in evals:
-                acc = misc.accuracy(algorithm, loader, weights, device)
-                results[name+'_acc'] = acc
+                # get evaluation results (probs, preds, labels, weights) for metric computation
+                domain_results = misc.get_predictions(algorithm, loader, weights, device)
+                results_per_domain[name] = {k:v.tolist() for k,v in domain_results.items()}
+
+                metrics = {
+                    'acc': misc.accuracy(algorithm, loader, weights, device),
+                    'bacc': misc.balanced_accuracy(domain_results),
+                    'f1': misc.macro_f1(domain_results),
+                    'f1_pos0': misc.binary_f1(domain_results, positive_class=0),
+                    'f1_pos1': misc.binary_f1(domain_results, positive_class=1),
+                    'auroc': misc.auroc(domain_results),
+                    'loss': misc.mean_loss(domain_results),
+                    'sensitivity': misc.sensitivity(domain_results),
+                    'specificity': misc.specificity(domain_results),
+                    'macro_sensitivity': misc.macro_sensitivity(domain_results),
+                    'macro_specificity': misc.macro_specificity(domain_results),
+                }
+
+                for metric_name, value in metrics.items():
+                    results[f'{name}_{metric_name}'] = value
+
                 check_test = any(str(i) in name for i in args.test_envs)
-                if 'out' in name and not check_test:
-                    train_out[name+'_acc'] = acc
-            
-            train_out = np.mean([v for k,v in train_out.items() if k.endswith('_acc')])
+                if not check_test:
+                    for split in ('in', 'out'):
+                        if split in name:
+                            for metric_name, value in metrics.items():
+                                if metric_name not in ('sensitivity', 'specificity'):
+                                    split_metrics[split][metric_name].append(value)
+
+            for split, metrics in split_metrics.items():
+                for metric_name, values in metrics.items():
+                    key = f'{metric_name}_{split}'
+                    summaries[key] = np.mean(values) if values else float('nan')
 
             results['mem_gb'] = torch.cuda.max_memory_allocated() / (1024.*1024.*1024.)
-            summaries['train_out'] = train_out
             results['eval_time'] = time.time() - eval_start_time
 
-            results_keys = sorted(list(results.keys()) + ['train_out'])
-            results.update(summaries)
+            # results_keys = sorted(list(results.keys()) + ['train_out'])
+            # results.update(summaries)
+            results_keys = summaries.keys()
             if results_keys != last_results_keys:
                 misc.print_row(results_keys, colwidth=12)
                 last_results_keys = results_keys
-            misc.print_row([results[key] for key in results_keys],
+            misc.print_row([summaries[key] for key in results_keys],
                 colwidth=12)
 
             results.update({
@@ -301,6 +347,10 @@ if __name__ == "__main__":
             with open(epochs_path, 'a') as f:
                 f.write(json.dumps(results, sort_keys=True) + "\n")
 
+            epochs_path = os.path.join(args.output_dir, 'outputs.jsonl')
+            with open(epochs_path, 'a') as f:
+                f.write(json.dumps(results_per_domain, sort_keys=True) + "\n")
+
             algorithm_dict = algorithm.state_dict()
             start_step = step + 1
             checkpoint_vals = collections.defaultdict(lambda: [])
@@ -308,21 +358,13 @@ if __name__ == "__main__":
             if args.save_model_every_checkpoint:
                 save_checkpoint(f'model_step{step}.pkl')
 
-            # early stopping
-            if args.es_val > 0:
-                if train_out > (best_acc + 1e-3):
-                    best_acc = train_out
-                    es_count = 0
-                    save_checkpoint('model.pkl') if not args.save_model_every_checkpoint else None
-                else:
-                    es_count += 1
+            # model registration
+            if summaries["loss_in"] < best_loss:
+                best_loss = summaries["loss_in"]
+                #save_checkpoint('model.pkl') if not args.save_model_every_checkpoint else None
 
-                if es_count >= args.es_val:
-                    print('reached max number of iterations without improvement -> early stop !')
-                    break
-
-    if args.es_val <= 0:
-        save_checkpoint('model.pkl')
+    """if args.es_val <= 0:
+        save_checkpoint('model.pkl')"""
 
     with open(os.path.join(args.output_dir, 'done'), 'w') as f:
         f.write('done')
