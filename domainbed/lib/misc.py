@@ -17,6 +17,14 @@ import torch
 from collections import Counter
 from itertools import cycle
 
+from sklearn.metrics import (
+    accuracy_score,
+    balanced_accuracy_score,
+    f1_score,
+    confusion_matrix,
+    roc_auc_score,
+)
+
 
 def distance(h1, h2):
     ''' distance of two networks (h1, h2 are classifiers)'''
@@ -240,6 +248,210 @@ def accuracy(network, loader, weights, device):
     network.train()
 
     return correct / total
+
+def get_predictions(network, loader, weights, device):
+    all_probs, all_preds, all_labels, all_weights, all_losses = [], [], [], [], []
+    weights_offset = 0
+
+    network.eval()
+    with torch.no_grad():
+        for x, y in loader:
+            x = x.to(device)
+            y = y.to(device)
+
+            if network.autocast:
+                with torch.autocast(device_type="cuda", dtype=torch.float16):
+                    p = network.predict(x)
+            else:
+                p = network.predict(x)
+
+            if weights is None:
+                batch_weights = torch.ones(len(x))
+            else:
+                batch_weights = weights[weights_offset : weights_offset + len(x)]
+                weights_offset += len(x)
+            batch_weights = batch_weights.to(device)
+
+            p_f32 = p.float()  # estabilidad numérica para la loss
+
+            if p.size(1) == 1:
+                probs = torch.sigmoid(p).view(-1)
+                preds = (p.view(-1) > 0).long()
+                losses = torch.nn.functional.binary_cross_entropy_with_logits(
+                    p_f32.view(-1), y.float(), reduction="none"
+                )
+            else:
+                probs = torch.softmax(p, dim=1)
+                preds = p.argmax(1)
+                losses = torch.nn.functional.cross_entropy(p_f32, y, reduction="none")
+
+            all_probs.append(probs.cpu())
+            all_preds.append(preds.cpu())
+            all_labels.append(y.cpu())
+            all_weights.append(batch_weights.cpu())
+            all_losses.append(losses.cpu())
+
+    network.train()
+
+    return {
+        "probs": torch.cat(all_probs).numpy(),
+        "preds": torch.cat(all_preds).numpy(),
+        "labels": torch.cat(all_labels).numpy(),
+        "weights": torch.cat(all_weights).numpy(),
+        "losses": torch.cat(all_losses).numpy(),
+    }
+
+def _accuracy(results):
+    return accuracy_score(
+        results["labels"], results["preds"], sample_weight=results["weights"]
+    )
+
+
+def balanced_accuracy(results):
+    return balanced_accuracy_score(
+        results["labels"], results["preds"], sample_weight=results["weights"]
+    )
+
+
+def macro_f1(results):
+    return f1_score(
+        results["labels"],
+        results["preds"],
+        average="macro",
+        sample_weight=results["weights"],
+    )
+
+def binary_f1(results, positive_class):
+    """F1 binario usando positive_class como clase positiva."""
+    labels = np.asarray(results["labels"])
+    preds = np.asarray(results["preds"])
+    weights = np.asarray(results["weights"])
+
+    if len(np.unique(labels)) != 2:
+        return float("nan")
+
+    return f1_score(
+        labels,
+        preds,
+        average="binary",
+        pos_label=positive_class,
+        sample_weight=weights,
+    )
+
+def mean_loss(results):
+    return float(np.average(results["losses"], weights=results["weights"]))
+
+def auroc(results):
+    labels, probs, w = results["labels"], results["probs"], results["weights"]
+
+    if len(np.unique(labels)) < 2:
+        # AUROC no está definido si el dominio solo tiene una clase presente
+        return float("nan")
+
+    if probs.ndim == 1:
+        # Red con salida escalar (p.size(1) == 1 en get_predictions)
+        return roc_auc_score(labels, probs, sample_weight=w)
+    elif probs.shape[1] == 2:
+        # Softmax de 2 columnas pero problema binario -> solo prob. de la clase positiva
+        return roc_auc_score(labels, probs[:, 1], sample_weight=w)
+    else:
+        # Multiclase real (3+ clases)
+        return roc_auc_score(
+            labels, probs, multi_class="ovr", average="macro", sample_weight=w
+        )
+
+def auroc_debbug(results):
+    labels, probs, w = results["labels"], results["probs"], results["weights"]
+
+    if len(np.unique(labels)) < 2:
+        # AUROC no está definido si el dominio solo tiene una clase presente
+        return float("nan")
+
+    if probs.ndim == 1:
+        # Red con salida escalar (p.size(1) == 1 en get_predictions)
+        return roc_auc_score(labels, probs, sample_weight=w)
+    elif probs.shape[1] == 2:
+        # Softmax de 2 columnas pero problema binario -> solo prob. de la clase positiva
+        return roc_auc_score(labels, probs[:, 1], sample_weight=w)
+    else:
+        # Multiclase real (3+ clases)
+        row_sums = probs.sum(axis=1, keepdims=True)
+        probs = probs / row_sums
+
+        return roc_auc_score(
+            labels,
+            probs,
+            labels=np.arange(probs.shape[1]),  # explícito: columna i = clase i
+            multi_class="ovr",
+            average="macro",
+            sample_weight=w,
+        )
+    
+def _sensitivity_specificity_per_class(results):
+    """Calcula sensitivity y specificity one-vs-rest para cada clase."""
+    labels = results["labels"]
+    preds = results["preds"]
+    weights = results["weights"]
+
+    out = {}
+
+    for c in np.unique(labels):
+        y_true_bin = (labels == c).astype(int)
+        y_pred_bin = (preds == c).astype(int)
+
+        tn, fp, fn, tp = confusion_matrix(
+            y_true_bin,
+            y_pred_bin,
+            sample_weight=weights,
+            labels=[0, 1],
+        ).ravel()
+
+        sensitivity = (
+            tp / (tp + fn)
+            if (tp + fn) > 0
+            else float("nan")
+        )
+
+        specificity = (
+            tn / (tn + fp)
+            if (tn + fp) > 0
+            else float("nan")
+        )
+
+        out[int(c)] = {
+            "sensitivity": sensitivity,
+            "specificity": specificity,
+        }
+
+    return out
+
+def sensitivity(results):
+    """Sensitivity one-vs-rest para cada clase."""
+    per_class = _sensitivity_specificity_per_class(results)
+
+    return {
+        c: values["sensitivity"]
+        for c, values in per_class.items()
+    }
+
+def specificity(results):
+    """Specificity one-vs-rest para cada clase."""
+    per_class = _sensitivity_specificity_per_class(results)
+
+    return {
+        c: values["specificity"]
+        for c, values in per_class.items()
+    }
+
+def macro_sensitivity(results):
+    """Media macro de sensitivity entre clases."""
+    values = sensitivity(results).values()
+    return float(np.nanmean(list(values)))
+
+def macro_specificity(results):
+    """Media macro de specificity entre clases."""
+    values = specificity(results).values()
+    return float(np.nanmean(list(values)))
 
 class Tee:
     def __init__(self, fname, mode="a"):
