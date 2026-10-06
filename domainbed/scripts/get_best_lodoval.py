@@ -1,8 +1,30 @@
 import argparse
 import glob
 import json
+import os
+import re
 
 import pandas as pd
+
+
+def is_minimized(metric, mode="auto"):
+    """
+    Decide si la métrica de selección se minimiza (pérdida) o se maximiza
+    (accuracy, etc.).
+
+    mode="auto": se minimiza si el nombre de la métrica contiene "loss".
+    mode="min" / "max": fuerza la dirección.
+    """
+    if mode == "min":
+        return True
+    if mode == "max":
+        return False
+    return "loss" in metric.lower()
+
+
+def pick_best_idx(grouped_series, minimize):
+    """idxmin si se minimiza, idxmax si se maximiza."""
+    return grouped_series.idxmin() if minimize else grouped_series.idxmax()
 
 
 def load_records(input_paths):
@@ -88,15 +110,26 @@ def build_lodo_dataframe(records, metric="acc"):
                 "output_dir": args.get("output_dir"),
             })
 
-    return pd.DataFrame(rows)
+    df = pd.DataFrame(rows)
+
+    # Las pérdidas pueden ser NaN/inf si el entrenamiento diverge. Se
+    # descartan esas filas para que idxmin/idxmax no fallen ni seleccionen
+    # valores inválidos.
+    if not df.empty:
+        df = df.replace([float("inf"), float("-inf")], pd.NA)
+        df = df.dropna(subset=[val_col, test_col]).copy()
+        df[val_col] = df[val_col].astype(float)
+        df[test_col] = df[test_col].astype(float)
+
+    return df
 
 
-def select_best_step_per_run(df, metric="acc"):
+def select_best_step_per_run(df, metric="acc", minimize=False):
     """
     Para cada run individual (dataset, algorithm, model, trial_seed,
     hparams_seed, val_env, test_env), se queda con la época que alcanza el
-    máximo valor de la métrica de validación (selección tipo "oracle
-    early-stopping" dentro del propio run).
+    MEJOR valor de la métrica de validación (máximo si es accuracy, mínimo si
+    es pérdida; selección tipo "oracle early-stopping" dentro del propio run).
 
     Esto colapsa el eje "step"/época, dejando un único punto (val, test) por
     cada combinación de run + hparams_seed + val_env.
@@ -109,20 +142,22 @@ def select_best_step_per_run(df, metric="acc"):
         "val_env", "test_env",
     ]
 
-    idx = df.groupby(group_cols)[val_col].idxmax()
+    idx = pick_best_idx(df.groupby(group_cols)[val_col], minimize)
     best_step = df.loc[idx].reset_index(drop=True)
     best_step = best_step.rename(columns={"step": "best_step"})
     return best_step
 
 
-def compute_hparam_selection(best_step_df, metric="acc"):
+def compute_hparam_selection(best_step_df, metric="acc", minimize=False):
     """
     Selecciona, POR SEPARADO para cada (dataset, algorithm, model,
     trial_seed, test_env), el hparams_seed ganador.
 
     El score de cada hparams_seed es el promedio (sobre los val_env
     disponibles para ese test_env) del mejor valor de validación alcanzado
-    en cualquiera de las épocas (ver select_best_step_per_run).
+    en cualquiera de las épocas (ver select_best_step_per_run). El ganador es
+    el de mayor score si se maximiza, o el de menor score si se minimiza
+    (pérdida).
 
     Solo se comparan hparams_seed que tengan resultados para el conjunto
     COMPLETO de val_envs esperado para ese (trial_seed, test_env); si un
@@ -165,7 +200,7 @@ def compute_hparam_selection(best_step_df, metric="acc"):
         val_summary["val_envs_used"] == val_summary["expected_val_envs"]
     ].drop(columns="expected_val_envs").copy()
 
-    idx = val_summary.groupby(group_keys)[mean_val_col].idxmax()
+    idx = pick_best_idx(val_summary.groupby(group_keys)[mean_val_col], minimize)
     best = val_summary.loc[idx].reset_index(drop=True)
     return best, val_summary
 
@@ -218,6 +253,37 @@ def compute_test_results(best_step_df, best_hparams, metric="acc"):
     return test_summary
 
 
+def _safe_component(value):
+    """Convierte un valor en un nombre de carpeta seguro (sin separadores de ruta)."""
+    s = str(value)
+    s = re.sub(r"[\\/]+", "_", s)
+    s = s.strip().strip(".")
+    return s or "unknown"
+
+
+def save_results_by_group(test_summary, out_dir, suffix=""):
+    """
+    Guarda test_summary en out_dir/dataset/algorithm{suffix}/model/best.csv,
+    un archivo por cada combinación (dataset, algorithm, model). Crea las
+    carpetas automáticamente si no existen.
+    """
+    saved = []
+    for (dataset, algorithm, model), sub in test_summary.groupby(
+        ["dataset", "algorithm", "model"], dropna=False
+    ):
+        folder = os.path.join(
+            out_dir,
+            _safe_component(dataset),
+            _safe_component(f"{algorithm}{suffix}"),
+            _safe_component(model),
+        )
+        os.makedirs(folder, exist_ok=True)
+        path = os.path.join(folder, "best.csv")
+        sub.to_csv(path, index=False)
+        saved.append(path)
+    return saved
+
+
 def main():
     parser = argparse.ArgumentParser(
         description=__doc__,
@@ -233,7 +299,22 @@ def main():
     parser.add_argument(
         "--metric",
         default="acc",
-        help="Métrica a usar (default: acc)"
+        help=(
+            "Métrica a usar como criterio de selección y de reporte "
+            "(default: acc). Ej: acc, loss. Las métricas cuyo nombre "
+            "contiene 'loss' se minimizan automáticamente."
+        ),
+    )
+
+    parser.add_argument(
+        "--mode",
+        choices=["auto", "max", "min"],
+        default="auto",
+        help=(
+            "Dirección de la optimización. 'auto' (default) minimiza si la "
+            "métrica contiene 'loss' y maximiza en caso contrario; 'max' y "
+            "'min' fuerzan la dirección."
+        ),
     )
 
     parser.add_argument(
@@ -250,18 +331,37 @@ def main():
     parser.add_argument(
         "--out",
         default=None,
-        help="Ruta CSV opcional"
+        help=(
+            "Carpeta de salida (opcional). Los resultados se guardan en "
+            "<out>/<dataset>/<algorithm>/<model>/best.csv; las carpetas se "
+            "crean automáticamente si no existen."
+        ),
+    )
+
+    parser.add_argument(
+        "--suffix",
+        default="",
+        help=(
+            "Sufijo opcional que se agrega al nombre de la carpeta del "
+            "algoritmo. Ej: --suffix _LP guarda en "
+            "<out>/<dataset>/<algorithm>_LP/<model>/best.csv"
+        ),
     )
 
     args = parser.parse_args()
 
     metric = args.metric
+    minimize = is_minimized(metric, args.mode)
+    direction = "mínimo" if minimize else "máximo"
+
     val_col = f"val_{metric}"
     test_col = f"test_{metric}"
     mean_val_col = f"mean_{val_col}"
     std_val_col = f"std_{val_col}"
     mean_test_col = f"mean_{test_col}"
     std_test_col = f"std_{test_col}"
+
+    print(f"[INFO] Métrica: {metric} | criterio de selección: {direction}")
 
     # ---------------------------------------------------------
     # 1. Cargar registros
@@ -293,22 +393,24 @@ def main():
             return
 
     # ---------------------------------------------------------
-    # 3. Por cada run, quedarse con la época que maximiza la métrica
-    #    de validación (colapsa el eje step/época)
+    # 3. Por cada run, quedarse con la época que da el mejor valor de la
+    #    métrica de validación (colapsa el eje step/época)
     # ---------------------------------------------------------
 
-    best_step_df = select_best_step_per_run(df, metric=metric)
+    best_step_df = select_best_step_per_run(df, metric=metric, minimize=minimize)
 
     # ---------------------------------------------------------
     # 4. Seleccionar hparams_seed usando SOLO validación, por separado
     #    para cada trial_seed y cada test_env
     # ---------------------------------------------------------
 
-    best_hparams, val_summary = compute_hparam_selection(best_step_df, metric=metric)
+    best_hparams, val_summary = compute_hparam_selection(
+        best_step_df, metric=metric, minimize=minimize
+    )
 
     print(
-        "\n=== Mejor hparams_seed por trial_seed y dominio de test "
-        "(seleccionado SOLO con validación, máximo por época) ===\n"
+        f"\n=== Mejor hparams_seed por trial_seed y dominio de test "
+        f"(seleccionado SOLO con validación, {direction} por época) ===\n"
     )
 
     cols = [
@@ -398,12 +500,16 @@ def main():
     print(pivot.to_string(index=False))
 
     # ---------------------------------------------------------
-    # 6. Guardar
+    # 6. Guardar: out/dataset/algorithm/model/best.csv
     # ---------------------------------------------------------
 
     if args.out:
-        test_summary.to_csv(args.out, index=False)
-        print(f"\nTabla guardada en {args.out}")
+        saved = save_results_by_group(
+            test_summary_sorted, args.out, suffix=args.suffix
+        )
+        print(f"\nResultados guardados en {len(saved)} archivo(s):")
+        for p in saved:
+            print(f"  - {p}")
 
 
 if __name__ == "__main__":
