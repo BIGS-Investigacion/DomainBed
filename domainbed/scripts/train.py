@@ -137,17 +137,13 @@ if __name__ == "__main__":
     for env_i, env in enumerate(dataset):
         uda = []
 
-        """if env_i in args.test_envs and args.full_test_data:
+        if env_i in args.test_envs and args.full_test_data:
             _, in_ = misc.split_dataset(env,
                 0,
                 misc.seed_hash(args.trial_seed, env_i))
             out = in_
         else:
             out, in_ = misc.split_dataset(env,
-            int(len(env)*args.holdout_fraction),
-            misc.seed_hash(args.trial_seed, env_i))"""
-
-        out, in_ = misc.split_dataset(env,
             int(len(env)*args.holdout_fraction),
             misc.seed_hash(args.trial_seed, env_i))
 
@@ -195,11 +191,6 @@ if __name__ == "__main__":
         num_workers=dataset.N_WORKERS)
         for i, (env, env_weights) in enumerate(uda_splits)]
 
-    """eval_loaders = [FastDataLoader(
-        dataset=env,
-        batch_size=64,
-        num_workers=dataset.N_WORKERS)
-        for env, _ in (in_splits + out_splits + uda_splits)]"""
     eval_loaders = [FastDataLoader( 
         dataset=env, 
         batch_size=64, 
@@ -363,8 +354,8 @@ if __name__ == "__main__":
                 best_loss = summaries["loss_in"]
                 #save_checkpoint('model.pkl') if not args.save_model_every_checkpoint else None
 
-    """if args.es_val <= 0:
-        save_checkpoint('model.pkl')"""
+    if args.es_val <= 0:
+        save_checkpoint('model.pkl')
 
     with open(os.path.join(args.output_dir, 'done'), 'w') as f:
         f.write('done')
