@@ -9,11 +9,11 @@ import pandas as pd
 
 def is_minimized(metric, mode="auto"):
     """
-    Decide si la métrica de selección se minimiza (pérdida) o se maximiza
+    Decide whether the selection metric is minimized (loss) or maximized
     (accuracy, etc.).
 
-    mode="auto": se minimiza si el nombre de la métrica contiene "loss".
-    mode="min" / "max": fuerza la dirección.
+    mode="auto": minimized if the metric name contains "loss".
+    mode="min" / "max": force the direction.
     """
     if mode == "min":
         return True
@@ -23,12 +23,12 @@ def is_minimized(metric, mode="auto"):
 
 
 def pick_best_idx(grouped_series, minimize):
-    """idxmin si se minimiza, idxmax si se maximiza."""
+    """idxmin if minimizing, idxmax if maximizing."""
     return grouped_series.idxmin() if minimize else grouped_series.idxmax()
 
 
 def load_records(input_paths):
-    """Carga todos los registros jsonl de los paths/globs dados."""
+    """Load all jsonl records from the given paths/globs."""
     records = []
     for pattern in input_paths:
         for path in glob.glob(pattern, recursive=True):
@@ -40,7 +40,7 @@ def load_records(input_paths):
                     try:
                         r = json.loads(line)
                     except json.JSONDecodeError:
-                        print(f"[WARN] No se pudo parsear una línea en {path}, se omite.")
+                        print(f"[WARN] Could not parse a line in {path}, skipping it.")
                         continue
                     r["_source_file"] = path
                     records.append(r)
@@ -49,21 +49,22 @@ def load_records(input_paths):
 
 def build_lodo_dataframe(records, metric="acc"):
     """
-    Convierte los registros leave-two-out en observaciones del protocolo LODO,
-    para TODOS los posibles dominios de test (en vez de uno fijo).
+    Convert leave-two-out records into LODO-protocol observations, for ALL
+    possible test domains (instead of a fixed one).
 
-    Cada registro tiene test_envs=[a, b]: dos dominios excluidos del
-    entrenamiento. Ese único registro puede jugar dos roles distintos:
+    Each record has test_envs=[a, b]: two domains held out of training. That
+    single record can play two different roles:
 
-        rol 1: val=a, test=b
-        rol 2: val=b, test=a
+        role 1: val=a, test=b
+        role 2: val=b, test=a
 
-    Por eso, cada línea del jsonl genera DOS filas en el DataFrame (una por
-    cada elección de dominio de test), reutilizando las mismas métricas
-    env{a}_in_{metric} / env{b}_in_{metric} que ya están en el registro.
+    Therefore, each line of the jsonl produces TWO rows in the DataFrame (one
+    for each choice of test domain), reusing the same
+    env{a}_in_{metric} / env{b}_in_{metric} metrics already present in the
+    record.
 
-    trial_seed SÍ define el experimento (se mantiene como eje independiente).
-    seed NO define el experimento (es metadata, no se usa para agrupar).
+    trial_seed DOES define the experiment (it is kept as an independent axis).
+    seed does NOT define the experiment (it is metadata, not used for grouping).
     """
     rows = []
     val_col = f"val_{metric}"
@@ -89,11 +90,11 @@ def build_lodo_dataframe(records, metric="acc"):
                 "algorithm": args.get("algorithm"),
                 "model": args.get("model"),
 
-                # seed NO define el experimento.
+                # seed does NOT define the experiment.
                 "seed": args.get("seed"),
 
-                # trial_seed SÍ define el experimento: cada trial_seed se
-                # trata como un experimento independiente en todo el pipeline.
+                # trial_seed DOES define the experiment: each trial_seed is
+                # treated as an independent experiment throughout the pipeline.
                 "trial_seed": args.get("trial_seed"),
 
                 "hparams_seed": args.get(
@@ -112,9 +113,8 @@ def build_lodo_dataframe(records, metric="acc"):
 
     df = pd.DataFrame(rows)
 
-    # Las pérdidas pueden ser NaN/inf si el entrenamiento diverge. Se
-    # descartan esas filas para que idxmin/idxmax no fallen ni seleccionen
-    # valores inválidos.
+    # Losses can be NaN/inf if training diverges. Those rows are dropped so
+    # that idxmin/idxmax neither fail nor select invalid values.
     if not df.empty:
         df = df.replace([float("inf"), float("-inf")], pd.NA)
         df = df.dropna(subset=[val_col, test_col]).copy()
@@ -126,13 +126,13 @@ def build_lodo_dataframe(records, metric="acc"):
 
 def select_best_step_per_run(df, metric="acc", minimize=False):
     """
-    Para cada run individual (dataset, algorithm, model, trial_seed,
-    hparams_seed, val_env, test_env), se queda con la época que alcanza el
-    MEJOR valor de la métrica de validación (máximo si es accuracy, mínimo si
-    es pérdida; selección tipo "oracle early-stopping" dentro del propio run).
+    For each individual run (dataset, algorithm, model, trial_seed,
+    hparams_seed, val_env, test_env), keep the epoch that reaches the BEST
+    value of the validation metric (maximum for accuracy, minimum for loss;
+    "oracle early-stopping" style selection within the run itself).
 
-    Esto colapsa el eje "step"/época, dejando un único punto (val, test) por
-    cada combinación de run + hparams_seed + val_env.
+    This collapses the "step"/epoch axis, leaving a single (val, test) point
+    for each combination of run + hparams_seed + val_env.
     """
     val_col = f"val_{metric}"
 
@@ -150,19 +150,18 @@ def select_best_step_per_run(df, metric="acc", minimize=False):
 
 def compute_hparam_selection(best_step_df, metric="acc", minimize=False):
     """
-    Selecciona, POR SEPARADO para cada (dataset, algorithm, model,
-    trial_seed, test_env), el hparams_seed ganador.
+    Select the winning hparams_seed SEPARATELY for each (dataset, algorithm,
+    model, trial_seed, test_env).
 
-    El score de cada hparams_seed es el promedio (sobre los val_env
-    disponibles para ese test_env) del mejor valor de validación alcanzado
-    en cualquiera de las épocas (ver select_best_step_per_run). El ganador es
-    el de mayor score si se maximiza, o el de menor score si se minimiza
-    (pérdida).
+    The score of each hparams_seed is the average (over the val_envs
+    available for that test_env) of the best validation value reached at any
+    epoch (see select_best_step_per_run). The winner is the one with the
+    highest score if maximizing, or the lowest score if minimizing (loss).
 
-    Solo se comparan hparams_seed que tengan resultados para el conjunto
-    COMPLETO de val_envs esperado para ese (trial_seed, test_env); si un
-    hparams_seed tiene menos val_envs que otros, se descarta para mantener
-    la comparación justa.
+    Only hparams_seeds with results for the COMPLETE set of val_envs expected
+    for that (trial_seed, test_env) are compared; if an hparams_seed has
+    fewer val_envs than the others, it is discarded to keep the comparison
+    fair.
     """
     val_col = f"val_{metric}"
     mean_val_col = f"mean_{val_col}"
@@ -185,8 +184,8 @@ def compute_hparam_selection(best_step_df, metric="acc", minimize=False):
         .reset_index()
     )
 
-    # Conjunto de val_envs "esperado" para cada (trial_seed, test_env): la
-    # unión de val_envs vista entre todos los hparams_seed candidatos.
+    # "Expected" set of val_envs for each (trial_seed, test_env): the union of
+    # val_envs seen across all candidate hparams_seeds.
     expected = (
         val_summary
         .groupby(group_keys)["val_envs_used"]
@@ -207,12 +206,12 @@ def compute_hparam_selection(best_step_df, metric="acc", minimize=False):
 
 def compute_test_results(best_step_df, best_hparams, metric="acc"):
     """
-    Recupera, para cada (dataset, algorithm, model, trial_seed, test_env),
-    los resultados de test correspondientes al hparams_seed ganador,
-    promediando sobre los val_env que participaron en esa selección.
+    Retrieve, for each (dataset, algorithm, model, trial_seed, test_env), the
+    test results corresponding to the winning hparams_seed, averaging over
+    the val_envs that took part in that selection.
 
-    Cada trial_seed queda completamente disgregado: no se mezcla con otros
-    trial_seed en ningún punto del pipeline.
+    Each trial_seed stays completely separate: it is never mixed with other
+    trial_seeds at any point in the pipeline.
     """
     val_col = f"val_{metric}"
     test_col = f"test_{metric}"
@@ -254,7 +253,7 @@ def compute_test_results(best_step_df, best_hparams, metric="acc"):
 
 
 def _safe_component(value):
-    """Convierte un valor en un nombre de carpeta seguro (sin separadores de ruta)."""
+    """Convert a value into a safe folder name (no path separators)."""
     s = str(value)
     s = re.sub(r"[\\/]+", "_", s)
     s = s.strip().strip(".")
@@ -263,9 +262,9 @@ def _safe_component(value):
 
 def save_results_by_group(test_summary, out_dir, suffix=""):
     """
-    Guarda test_summary en out_dir/dataset/algorithm{suffix}/model/best.csv,
-    un archivo por cada combinación (dataset, algorithm, model). Crea las
-    carpetas automáticamente si no existen.
+    Save test_summary to out_dir/dataset/algorithm{suffix}/model/best.csv,
+    one file for each (dataset, algorithm, model) combination. Folders are
+    created automatically if they do not exist.
     """
     saved = []
     for (dataset, algorithm, model), sub in test_summary.groupby(
@@ -293,16 +292,16 @@ def main():
     parser.add_argument(
         "inputs",
         nargs="+",
-        help="Archivo(s) jsonl o patrón(es) glob"
+        help="jsonl file(s) or glob pattern(s)"
     )
 
     parser.add_argument(
         "--metric",
-        default="acc",
+        default="loss",
         help=(
-            "Métrica a usar como criterio de selección y de reporte "
-            "(default: acc). Ej: acc, loss. Las métricas cuyo nombre "
-            "contiene 'loss' se minimizan automáticamente."
+            "Metric used as both the selection criterion and the reported "
+            "value (default: acc). E.g.: acc, loss. Metrics whose name "
+            "contains 'loss' are minimized automatically."
         ),
     )
 
@@ -311,9 +310,9 @@ def main():
         choices=["auto", "max", "min"],
         default="auto",
         help=(
-            "Dirección de la optimización. 'auto' (default) minimiza si la "
-            "métrica contiene 'loss' y maximiza en caso contrario; 'max' y "
-            "'min' fuerzan la dirección."
+            "Optimization direction. 'auto' (default) minimizes if the "
+            "metric contains 'loss' and maximizes otherwise; 'max' and "
+            "'min' force the direction."
         ),
     )
 
@@ -323,8 +322,8 @@ def main():
         nargs="*",
         default=None,
         help=(
-            "Restringe la salida a estos dominios de test. "
-            "Por default se calculan TODOS los dominios de test observados."
+            "Restrict the output to these test domains. "
+            "By default, ALL observed test domains are computed."
         ),
     )
 
@@ -332,9 +331,9 @@ def main():
         "--out",
         default=None,
         help=(
-            "Carpeta de salida (opcional). Los resultados se guardan en "
-            "<out>/<dataset>/<algorithm>/<model>/best.csv; las carpetas se "
-            "crean automáticamente si no existen."
+            "Output folder (optional). Results are saved to "
+            "<out>/<dataset>/<algorithm>/<model>/best.csv; folders are "
+            "created automatically if they do not exist."
         ),
     )
 
@@ -342,8 +341,8 @@ def main():
         "--suffix",
         default="",
         help=(
-            "Sufijo opcional que se agrega al nombre de la carpeta del "
-            "algoritmo. Ej: --suffix _LP guarda en "
+            "Optional suffix appended to the algorithm folder name. "
+            "E.g.: --suffix _LP saves to "
             "<out>/<dataset>/<algorithm>_LP/<model>/best.csv"
         ),
     )
@@ -352,7 +351,7 @@ def main():
 
     metric = args.metric
     minimize = is_minimized(metric, args.mode)
-    direction = "mínimo" if minimize else "máximo"
+    direction = "minimum" if minimize else "maximum"
 
     val_col = f"val_{metric}"
     test_col = f"test_{metric}"
@@ -361,56 +360,48 @@ def main():
     mean_test_col = f"mean_{test_col}"
     std_test_col = f"std_{test_col}"
 
-    print(f"[INFO] Métrica: {metric} | criterio de selección: {direction}")
+    print(f"[INFO] Metric: {metric} | selection criterion: {direction}")
 
-    # ---------------------------------------------------------
-    # 1. Cargar registros
-    # ---------------------------------------------------------
+    # Load records
 
     records = load_records(args.inputs)
 
     if not records:
-        print("No se encontraron registros.")
+        print("No records found.")
         return
 
-    # ---------------------------------------------------------
-    # 2. Convertir leave-two-out -> protocolo LODO, para TODOS los
-    #    dominios de test posibles
-    # ---------------------------------------------------------
+    # Convert leave-two-out -> LODO protocol, for ALL possible
+    # test domains
 
     df = build_lodo_dataframe(records, metric=metric)
 
     if df.empty:
         print(
-            "No se encontraron registros válidos para el protocolo LODO."
+            "No valid records found for the LODO protocol."
         )
         return
 
     if args.test_envs is not None:
         df = df[df["test_env"].isin(args.test_envs)].copy()
         if df.empty:
-            print("No hay datos para los --test-envs solicitados.")
+            print("No data for the requested --test-envs.")
             return
 
-    # ---------------------------------------------------------
-    # 3. Por cada run, quedarse con la época que da el mejor valor de la
-    #    métrica de validación (colapsa el eje step/época)
-    # ---------------------------------------------------------
+    # For each run, keep the epoch with the best value of the
+    # validation metric (collapses the step/epoch axis)
 
     best_step_df = select_best_step_per_run(df, metric=metric, minimize=minimize)
 
-    # ---------------------------------------------------------
-    # 4. Seleccionar hparams_seed usando SOLO validación, por separado
-    #    para cada trial_seed y cada test_env
-    # ---------------------------------------------------------
+    # Select hparams_seed using ONLY validation, separately
+    # for each trial_seed and each test_env
 
     best_hparams, val_summary = compute_hparam_selection(
         best_step_df, metric=metric, minimize=minimize
     )
 
     print(
-        f"\n=== Mejor hparams_seed por trial_seed y dominio de test "
-        f"(seleccionado SOLO con validación, {direction} por época) ===\n"
+        f"\n=== Best hparams_seed per trial_seed and test domain "
+        f"(selected using validation ONLY, {direction} over epochs) ===\n"
     )
 
     cols = [
@@ -438,10 +429,8 @@ def main():
         .to_string(index=False)
     )
 
-    # ---------------------------------------------------------
-    # 5. Evaluar esa configuración en el/los dominio(s) de test,
-    #    por separado para cada trial_seed
-    # ---------------------------------------------------------
+    # Evaluate that configuration on the test domain(s),
+    # separately for each trial_seed
 
     test_summary = compute_test_results(
         best_step_df,
@@ -450,8 +439,8 @@ def main():
     )
 
     print(
-        "\n=== Resultado final por trial_seed y dominio de test "
-        "(cada trial_seed es un experimento independiente) ===\n"
+        "\n=== Final result per trial_seed and test domain "
+        "(each trial_seed is an independent experiment) ===\n"
     )
 
     cols_test = [
@@ -480,10 +469,8 @@ def main():
 
     print(test_summary_sorted.to_string(index=False))
 
-    # ---------------------------------------------------------
-    # 5b. Vista pivotada: dominios de test como columnas, para
-    #     comparar rápido entre trial_seed
-    # ---------------------------------------------------------
+    # Pivoted view: test domains as columns, for quick
+    # comparison across trial_seeds
 
     pivot = test_summary.pivot_table(
         index=["dataset", "algorithm", "model", "trial_seed"],
@@ -494,20 +481,18 @@ def main():
     pivot = pivot.reset_index()
 
     print(
-        "\n=== Vista pivotada: mean_test_{metric} por dominio de test "
-        "(columnas) y trial_seed (filas) ===\n".format(metric=metric)
+        "\n=== Pivoted view: mean_test_{metric} per test domain "
+        "(columns) and trial_seed (rows) ===\n".format(metric=metric)
     )
     print(pivot.to_string(index=False))
 
-    # ---------------------------------------------------------
-    # 6. Guardar: out/dataset/algorithm/model/best.csv
-    # ---------------------------------------------------------
+    # Save: out/dataset/algorithm/model/best.csv
 
     if args.out:
         saved = save_results_by_group(
             test_summary_sorted, args.out, suffix=args.suffix
         )
-        print(f"\nResultados guardados en {len(saved)} archivo(s):")
+        print(f"\nResults saved to {len(saved)} file(s):")
         for p in saved:
             print(f"  - {p}")
 
