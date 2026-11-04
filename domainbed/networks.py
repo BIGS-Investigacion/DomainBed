@@ -276,20 +276,22 @@ class ContextNet(nn.Module):
 
 class CustomModel(torch.nn.Module):
     require_checkpoint: bool = False
+    checkpoint_loaded_in_build: bool = False
 
     def __init__(self, hparams):
         super(CustomModel, self).__init__()
+        self.hparams = hparams
         self.network, self.n_outputs = self.build_network()
 
         if hparams["checkpoint_path"]:
-            self.network.load_state_dict(torch.load(hparams["checkpoint_path"]), strict=True)
+            if not self.checkpoint_loaded_in_build:
+                self.network.load_state_dict(torch.load(hparams["checkpoint_path"]), strict=True)
         elif self.require_checkpoint:
             raise NotImplementedError
 
         if hparams["freeze_bn"]:
             self.freeze_bn()
         
-        self.hparams = hparams
         self.dropout = nn.Dropout(hparams['resnet_dropout'])
 
     def build_network(self):
@@ -423,7 +425,8 @@ class mSTAR(CustomModel):
         return self.dropout(self.network(x))
 
 class Conch(CustomModel):
-    require_checkpoint = False
+    require_checkpoint = True
+    checkpoint_loaded_in_build = True
 
     def build_network(self):
         from conch.open_clip_custom import create_model_from_pretrained
@@ -431,7 +434,12 @@ class Conch(CustomModel):
         print('Model:')
         print("\tmConch (ViT-B16)")
 
-        network, _ = create_model_from_pretrained("conch_ViT-B-16", checkpoint_path="/home/jesferrom/pytorch-models/conch_chkpt.bin")
+        checkpoint_path = self.hparams["checkpoint_path"]
+        if not checkpoint_path:
+            raise ValueError("Conch requires --checkpoint_path with the pretrained weights file.")
+
+        network, _ = create_model_from_pretrained(
+            "conch_ViT-B-16", checkpoint_path=checkpoint_path)
 
         # disable contrastive learning
         network.visual.use_attentional_pool_contrast = True

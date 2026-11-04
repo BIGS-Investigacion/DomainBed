@@ -49,7 +49,8 @@ if __name__ == "__main__":
     parser.add_argument('--skip_model_save', action='store_true')
     parser.add_argument('--save_model_every_checkpoint', action='store_true')
     parser.add_argument('--es_val', type=int, default=-1)
-    parser.add_argument('--checkpoint_path', type=str)
+    parser.add_argument('--checkpoint_path', type=str,
+        help='Path to pretrained model weights (required for Conch).')
     parser.add_argument('--model', type=str)
     parser.add_argument('--full_test_data', action='store_true')
     args = parser.parse_args()

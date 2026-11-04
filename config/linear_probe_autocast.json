@@ -1,0 +1,4 @@
+{   "linear_probe":true,
+    "autocast":true,
+    "checkpoint_path" : "/home/pytorch-models/conch_chkpt.bin"
+}

@@ -170,7 +170,8 @@ if __name__ == "__main__":
     parser.add_argument('--skip_confirmation', action='store_true')
     parser.add_argument('--es_val', type=int, default=-1) # Early stopping max count
     parser.add_argument('--model', type=str) # Custom model (default None)
-    parser.add_argument('--checkpoint_path', type=str) # Checkpoint path
+    parser.add_argument('--checkpoint_path', type=str,
+        help='Path to pretrained model weights')
     args = parser.parse_args()
 
     args_list = make_args_list(
