@@ -42,9 +42,10 @@ DATASETS = [
     "SpawriousM2M_hard",
     # External datasets
     "BreastHist",
-    "ColoHisto",
+    "ColoHist",
     "LungHist",
-    "ProstateHist"
+    "ProstateHist",
+    "BreastHist_Debbug",
 ]
 
 def get_dataset_class(dataset_name):
@@ -59,8 +60,8 @@ def num_environments(dataset_name):
 
 
 class MultipleDomainDataset:
-    N_STEPS = 5001           # Default, subclasses may override
-    CHECKPOINT_FREQ = 200    # Default, subclasses may override
+    N_STEPS = 1501           # Default, subclasses may override
+    CHECKPOINT_FREQ = 100    # Default, subclasses may override
     N_WORKERS = 8            # Default, subclasses may override
     ENVIRONMENTS = None      # Subclasses should override
     INPUT_SHAPE = None       # Subclasses should override
@@ -266,7 +267,7 @@ class BreastHist(MultipleEnvironmentImageFolder):
         model = hparams['custom_net'] if hparams['custom_net'] else "Resnet"
         super().__init__(self.dir, test_envs, hparams['data_augmentation'], hparams, model)
 
-class ColoHisto(MultipleEnvironmentImageFolder):
+class ColoHist(MultipleEnvironmentImageFolder):
     ENVIRONMENTS = ["Chaoyang", "EBHI-SEG", "Kather", "LC25000"]
     def __init__(self, root, test_envs, hparams):
         self.dir = os.path.join(root, "ColoHisto/")
