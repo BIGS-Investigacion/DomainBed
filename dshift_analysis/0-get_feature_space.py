@@ -16,7 +16,7 @@ if __name__ == "__main__":
     parser.add_argument('--data_dir', type=str)
     parser.add_argument('--dataset', type=str)
     parser.add_argument('--model', type=str)
-    parser.add_argument('--checkpoint_path', default="/home/jesferrom/pytorch-models/conch_chkpt.bin", type=str)
+    parser.add_argument('--checkpoint_path', default="/home/pytorch-models/conch_chkpt.bin", type=str)
     parser.add_argument('--output_dir', default="dshift_analysis/features", type=str)
     args = parser.parse_args()
 
