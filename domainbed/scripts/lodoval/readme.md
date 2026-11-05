@@ -136,7 +136,7 @@ python -m domainbed.scripts.lodoval.3-get_final_results \
 
 ## 4. Get summary table
 
-Averages over test domains within each seed, then aggregates over seeds (mean or median ± standard error) and writes a LaTeX table with the best result per dataset in bold. Requires `\usepackage{booktabs}` and `\usepackage{multirow}`.
+Averages over test domains within each trial_seed, then aggregates over trial_seeds (mean or median ± standard error) and writes a LaTeX table with the best result per dataset in bold. Requires `\usepackage{booktabs}` and `\usepackage{multirow}`.
 
 ```bash
 python -m domainbed.scripts.lodoval.4-get_table \
