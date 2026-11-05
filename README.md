@@ -12,7 +12,7 @@ This repository provides:
 - A **unified multi-domain histopathology benchmark**: 16 organ-specific domains from 15 public datasets ([Histo-DG-Benchmark](https://doi.org/10.5281/zenodo.19471815)).
 - **Domain-gap analyses** (feature space and distributions) that reveal domain shift in every dataset: [`dshift_analysis`](dshift_analysis).
 - A **leave-one-domain-out (LODO) comparison** of DG methods (see [Methods compared](#methods-compared)).
-- An **efficient LODO validation protocol**: [`domainbed/scripts/lodoval`](domainbed/scripts/lodoval/README.md).
+- An **efficient LODO validation protocol**: [`domainbed/scripts/lodoval`](domainbed/scripts/lodoval/readme.md).
 
 ## Methods compared
 
@@ -20,7 +20,7 @@ This repository provides:
 |--------|------------------|
 | ERM (full fine-tuning) | This repository (`ERM`) |
 | ERM<sub>LP</sub> (linear probing) | This repository (`ERM` with `"linear_probe": true`) |
-| LoRA | This repository (`LoRA`) |
+| ERM<sub>LoRA</sub> | This repository (`ERM_LoRA`) |
 | MoA (Mixture-of-Adapters) | [BIGS-Investigacion/MoA](https://github.com/BIGS-Investigacion/MoA), modified version |
 | SIMPLE | [BIGS-Investigacion/SIMPLE](https://github.com/BIGS-Investigacion/SIMPLE), modified version with a reduced model pool |
 
@@ -29,7 +29,7 @@ MoA and SIMPLE live in separate repositories, which contain the modifications us
 ## Installation
 
 ```bash
-git clone https://github.com/jesus9710/DomainBed.git
+git clone https://github.com/BIGS-Investigacion/DomainBed.git
 cd DomainBed
 
 conda create -n DomainBed python=3.11.11
@@ -101,7 +101,7 @@ python -m domainbed.scripts.train \
 
 ## Reproducing the experiments
 
-The full pipeline has five steps. Details and all options are in [`domainbed/scripts/lodoval/README.md`](domainbed/scripts/lodoval/README.md).
+The full pipeline has five steps. Details and all options are in [`domainbed/scripts/lodoval/readme.md`](domainbed/scripts/lodoval/readme.md).
 
 | Step | Script | Result |
 |------|--------|--------|
