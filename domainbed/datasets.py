@@ -270,7 +270,7 @@ class BreastHist(MultipleEnvironmentImageFolder):
 class ColoHist(MultipleEnvironmentImageFolder):
     ENVIRONMENTS = ["Chaoyang", "EBHI-SEG", "Kather", "LC25000"]
     def __init__(self, root, test_envs, hparams):
-        self.dir = os.path.join(root, "ColoHisto/")
+        self.dir = os.path.join(root, "ColoHist/")
         model = hparams['custom_net'] if hparams['custom_net'] else "Resnet"
         super().__init__(self.dir, test_envs, hparams['data_augmentation'], hparams, model)
 
