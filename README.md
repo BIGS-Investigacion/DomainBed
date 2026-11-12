@@ -171,14 +171,14 @@ python -m dshift_analysis.3-mmd_two_sample_test \
 
 ## Citation
 
-If you use this code, please cite DomainBed:
+If you use this code, please cite our paper:
 
 ```bibtex
-@inproceedings{gulrajani2020search,
-  title     = {In Search of Lost Domain Generalization},
-  author    = {Gulrajani, Ishaan and Lopez-Paz, David},
-  booktitle = {International Conference on Learning Representations},
-  year      = {2021}
+@article{fernandez2026domainshift,
+  title   = {Domain Generalization in Computational Pathology: Analyzing Shifts and Benchmarking Methods},
+  author  = {Fernández, Jesús and Pachón, Rafael and Bhushan, Megha and Domínguez, Francisco J. and García, Jorge and Macías, Laura},
+  journal = {Journal of Imaging Informatics in Medicine},
+  year    = {Under review}
 }
 ```
 
