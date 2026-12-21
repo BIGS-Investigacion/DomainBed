@@ -1,9 +1,13 @@
 # Domain Generalization in Computational Pathology
 
-> Benchmark and code for evaluating domain generalization methods in histopathology.
-> Built on [DomainBed](https://github.com/facebookresearch/DomainBed) (Meta Platforms) and extended for computational pathology.
-
+[![Paper](https://img.shields.io/badge/Paper-JIIM%202026-blue)](https://doi.org/10.1007/s10278-026-02583-x)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.19471815.svg)](https://doi.org/10.5281/zenodo.19471815)
+
+Official code for the paper **[Domain Generalization in Computational Pathology: Analyzing Shifts and Benchmarking Methods](https://doi.org/10.1007/s10278-026-02583-x)**, published in the *Journal of Imaging Informatics in Medicine* (2026).
+
+Models for histopathology often lose accuracy on images from different data sources, due to differences in staining protocols, scanners and patient populations. This repository provides a benchmark to analyze these distribution shifts and to evaluate domain generalization methods under them in a consistent, reproducible way.
+
+The code builds on [DomainBed](https://github.com/facebookresearch/DomainBed) ([Gulrajani & Lopez-Paz, 2021](https://arxiv.org/abs/2007.01434)) and extends it with 16 organ-specific domains from 15 public histopathology datasets, evaluated under a leave-one-domain-out protocol.
 
 ## Overview
 
