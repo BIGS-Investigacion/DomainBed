@@ -175,10 +175,18 @@ If you use this code, please cite our paper:
 
 ```bibtex
 @article{fernandez2026domainshift,
-  title   = {Domain Generalization in Computational Pathology: Analyzing Shifts and Benchmarking Methods},
-  author  = {Fernández, Jesús and Pachón, Rafael and Bhushan, Megha and Domínguez, Francisco J. and García, Jorge and Macías, Laura},
-  journal = {Journal of Imaging Informatics in Medicine},
-  year    = {Under review}
+  author    = {Fern{\'a}ndez-Romero, Jes{\'u}s and
+               Pach{\'o}n-Alvarez, Rafael and
+               Bhushan, Megha and
+               Dom{\'\i}nguez-Mayo, Francisco J. and
+               Garc{\'\i}a-Guti{\'e}rrez, Jorge and
+               Mac{\'\i}as-Garc{\'\i}a, Laura},
+  title     = {Domain Generalization in Computational Pathology: Analyzing Shifts and Benchmarking Methods},
+  journal   = {Journal of Imaging Informatics in Medicine},
+  year      = {2026},
+  month     = dec,
+  issn      = {2948-2933},
+  doi       = {10.1007/s10278-026-02583-x}
 }
 ```
 
